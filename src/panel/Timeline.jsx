@@ -3,12 +3,14 @@ import { actionTitle, endpointName, findings, ms, plural, summary } from '../cor
 import { statusOf } from '../core/filter.js';
 import { quietReason } from '../core/narrate.js';
 import { KINDS, filterSteps, pauseText, withPauses } from '../core/timeline.js';
+import { playwrightTest } from '../core/export.js';
+import { CopyButton } from './CopyButton.jsx';
 import { Icon } from './Icon.jsx';
 import { ChangeList, Duration, Method, clock } from './bits.jsx';
 
 const PAGE = 40; // steps drawn at first: every update redraws them, so this keeps long recordings quick
 
-export function Timeline({ steps, background, strayErrors, dropped, focusId, options, setOptions, onSelect, onAction }) {
+export function Timeline({ steps, origin, background, strayErrors, dropped, focusId, options, setOptions, onSelect, onAction }) {
   const { kind, newestFirst } = options;
   const [limit, setLimit] = useState(PAGE);
   const matching = filterSteps(steps, kind);
@@ -32,6 +34,7 @@ export function Timeline({ steps, background, strayErrors, dropped, focusId, opt
           <option value="new">Newest first</option><option value="old">Oldest first</option>
         </select>
         <span className="dim num">{kind ? `${matching.length} of ${steps.length}` : plural(steps.length, 'entry', 'entries')}</span>
+        {steps.length > 0 && <CopyButton title="A Playwright test that repeats this recording and expects the same requests" text={() => playwrightTest(steps, { origin })}>Copy as test</CopyButton>}
       </div>
       {empty && <div className="empty waiting"><i /><i /><i /><p>Nothing yet. Click something on the page, and what it triggers will appear here.</p></div>}
       {!empty && !shown.length && kind && <p className="empty">No activity of this kind yet.</p>}

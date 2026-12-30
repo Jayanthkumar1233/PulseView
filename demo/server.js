@@ -109,6 +109,24 @@ chain.addEventListener('click', async () => {
   setTimeout(() => fetch('/api/products?q=after'), 400);
 });
 </script>`;
+// One order: a value passed on, a wait nobody needs, one call per product. "New version" changes the behaviour.
+const SHOP = `<!doctype html><meta charset="utf-8"><title>Shop lab</title><h1>Shop lab</h1>
+<button id="order">Place order</button> <button id="stock">Check stock</button>
+<label><input type="checkbox" id="version"> New version of the code</label>
+<script>
+const get = async (url) => (await fetch(url)).json();
+version.checked = localStorage.version === 'new';
+version.onchange = () => { localStorage.version = version.checked ? 'new' : ''; };
+order.onclick = async () => {
+  const r = await fetch('/api/shop/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"sku":"coffee"}' });
+  const { id } = await r.json();
+  const o = await get('/api/shop/orders/' + id);
+  await get('/api/shop/rates');
+  await Promise.all(o.lines.map((l) => get('/api/shop/products/' + l.productId)));
+  if (!version.checked) fetch('/api/shop/audit', { method: 'POST', body: '{}' });
+};
+stock.onclick = () => get('/api/shop/stock' + (version.checked ? '?v=2' : ''));
+</script>`;
 // Twenty quick requests per click, for measuring speed.
 const LOAD = `<!doctype html><meta charset="utf-8"><title>Load lab</title><h1>Load lab</h1><button id="burst">Burst</button> <span id="done">0</span>
 <script>
@@ -148,7 +166,7 @@ export function createDemo() {
   return http.createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
-    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS, '/load': LOAD };
+    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS, '/load': LOAD, '/shop': SHOP };
     if (path.startsWith('/api/tick/')) { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ at: req.url, rows: ROWS })); return; }
     if (path === '/api/dropped') { req.socket.destroy(); return; }
     if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
@@ -160,6 +178,16 @@ export function createDemo() {
       res.setHeader('content-type', 'text/html');
       res.setHeader('content-security-policy', "default-src 'self'; script-src 'nonce-demo'");
       res.end(STRICT); return;
+    }
+    if (path.startsWith('/api/shop/')) {
+      const [, , , what, id] = path.split('/');
+      const answer = {
+        orders: id ? [180, { id: Number(id), lines: [7001, 7002, 7003, 7004, 7005].map((productId) => ({ productId })) }] : [240, { id: 8123, state: 'new' }],
+        rates: [220, { eur: 1.08 }], products: [70, { id: Number(id), name: `Product ${id}` }], audit: [20, { ok: true }],
+        stock: req.url.includes('v=2') ? [40, { left: '12' }] : [40, { left: 12 }],
+      }[what];
+      setTimeout(() => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer[1])), answer[0]);
+      return;
     }
     let body = '';
     for await (const chunk of req) body += chunk;

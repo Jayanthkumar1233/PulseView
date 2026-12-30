@@ -11,6 +11,9 @@
 | Submit a form with a missing field | Which field stopped it, from the browser or the server |
 | Sign in with a wrong password | 401 with the server's message, and no password anywhere |
 | Stop the backend and click again | "Connection refused" and the port |
+| Open an action with **Explain** | Which values one request passed to the next, and which chain decided the wait |
+| Change your code, choose **Stop**, then **Record again**, and repeat the same clicks | Dashboard, "Compared with your last recording": what behaves differently |
+| Press **Copy as test** in the Timeline | A Playwright test. Fill in what you typed, because PulseView never records it |
 | Leave the page idle for a minute | Polling under Background, not under your last click |
 
 If a link says "likely, by timing" after a reload, note the button and the library that sends the request.

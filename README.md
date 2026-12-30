@@ -1,8 +1,45 @@
 # PulseView
 
-A Chrome extension that shows which user action caused each API request, and what changed in the response.
+**One click. Every request behind it, explained.** A Chrome extension for developers of web apps.
 
-![PulseView showing a click, its requests and what changed](docs/images/timeline.png)
+![The flow of one click: requests, the values passed between them, and what decided the wait](docs/images/flow.png)
+
+## What makes it different
+
+Other tools link clicks to requests too, usually by timing: whatever is sent within a second of a click is counted as caused by it.
+PulseView answers harder questions, and says how sure it is.
+
+| Question | How PulseView answers |
+|---|---|
+| Did this click really cause this request? | It follows Chrome's call stack back through `await`, timers and React's scheduler, and labels each link **proven** or **likely**. |
+| Why was this request sent only now? | It finds values of earlier responses in later requests: `GET /orders/8123` uses `id` from `POST /orders`. |
+| Did the user have to wait that long? | It marks the chain that decided the wait, and points out requests that waited for an answer they did not use, with the time that could be saved. |
+| Did my change break something? | Record again, repeat the clicks, and see requests that are new, gone, failing, slower or answering in another shape. |
+| Can I keep this as a test? | It writes a Playwright test that repeats the clicks and expects the requests they were proven to cause. |
+
+![Two recordings compared](docs/images/compare.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Page
+    H[hook.js<br>names each action in the call stack]
+  end
+  subgraph Panel["Panel (DevTools or side panel)"]
+    R[recorder.js<br>Chrome DevTools Protocol] --> S[session.js<br>who caused what]
+    S --> F[flow.js<br>values, waits, advice]
+    S --> C[repeat.js<br>compare two runs]
+    S --> D[api.js<br>JSON and shape differences]
+    F & C & D --> U[React interface]
+    F --> E[export.js<br>Playwright, bug report]
+  end
+  H -- stack traces --> R
+```
+
+- **Manifest V3, React 19, Vite.** No server, no analytics, and React is the only runtime dependency.
+- **Private by design.** Recordings stay in memory, and secrets are hidden before they are stored.
+- **Tested in a real Chrome**, against its own labs and a React + Spring Boot app, with 3,000 requests for speed.
 
 - [Test it with your own app](docs/TEST-YOUR-APP.md), including Spring Boot
 - [Install and publish](docs/PUBLISHING.md)
@@ -24,13 +61,19 @@ close and reopen DevTools.
 Run `npm run demo` and open http://localhost:4173 for a page to try it on. http://localhost:4173/lab has harder cases:
 a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe. http://localhost:4173/data
 has JSON that changes between calls, http://localhost:4173/traffic makes a mix of fast, slow and failing requests, and
-http://localhost:4173/actions has forms, crashes and chained requests.
+http://localhost:4173/actions has forms, crashes and chained requests. Start with http://localhost:4173/shop: it has a needless
+wait, and a "new version" switch for comparing two recordings.
 
 ## What it shows
 
 - **Pulse chart:** the last 60 seconds. Taller stems took longer. Numbers mark user actions.
 - **Timeline:** every click, form, key press and page load in order, with the requests each one caused and the values that
   changed. **Explain** tells it step by step, including page errors, blocked forms and address changes.
+- **Flow:** inside an action, its requests as a tree. A solid line means a value was passed on, a dashed line only means
+  "sent right after", and the thick chain decided how long the user waited.
+- **What could be better:** needless waits, one call per list item, repeated requests and answers that never change.
+- **Compared with your last recording:** what the same actions do differently after **Record again**.
+- **Copy as test, Copy report:** a Playwright test, or a bug report in Markdown.
 - **Requests:** URL, method, status, duration and cause, filtered by text, method, status or speed. The chart follows the
   filter. Select a request for its query, headers, bodies, size and timing.
 - **Compare:** inside a request, pick any earlier call to the same endpoint and see the added, deleted and modified fields
@@ -52,6 +95,15 @@ async stack traces, and `src/core/session.js` reads them back.
 
 Page errors are linked the same way. Address changes, and errors without a usable stack, go to the action within the last
 second, or to the one whose response arrived just before. Form explanations use field names only, never what was typed.
+
+## How the flow is worked out
+
+- A value counts as passed on when it is unusual enough (4 or more digits, or a longer code), or when the names agree, such
+  as `products[].id` and `/products/7`. A value the earlier request had been given itself does not count.
+- "Waited" advice is only given for a GET that started within 50 ms after another GET, when that answer was JSON, fully
+  visible, and nothing from it is in the later request. The page may still have needed it for a decision, so it says "if".
+- The time saved is worked out by moving that request, and everything after it, earlier.
+- The same action is recognised by its element and name, ignoring numbers in the name.
 
 ## How JSON is compared
 
@@ -103,6 +155,6 @@ Keep `minify: false` in `vite.config.js`: tracing depends on function names.
 | Command | Checks |
 |---|---|
 | `npm test` | The logic |
-| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, privacy, speed, popup and DevTools. Opens a window for a few seconds |
+| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, flow, privacy, speed, popup and DevTools. Opens a window for a few seconds |
 | `npm run test:fullstack` | A real React app with a real Spring Boot server. Needs Java 21, Maven, and ports 5173 and 8080 free |
 | `npm run package` | Builds and checks `release/pulseview-<version>.zip` |

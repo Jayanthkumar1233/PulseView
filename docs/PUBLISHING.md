@@ -32,6 +32,10 @@ PulseView shows what your web app does with its API, organised by what the user 
 
 - Every click, form and key press, with the requests it caused. PulseView follows Chrome's call stacks, so it can prove the
   link instead of guessing from timing.
+- A flow graph: which value of one response was used by the next request, and which chain decided the waiting time.
+- Advice with evidence: requests that waited without needing to, one call per list item, data fetched again unchanged.
+- Record again after changing your code, and see which actions behave differently.
+- Copy a recording as a Playwright test, or an action as a bug report.
 - What changed: fields added, deleted or modified since the last response.
 - Failures in plain words, with the server's own message and where to look.
 - A dashboard with response times, slow APIs and failed requests.

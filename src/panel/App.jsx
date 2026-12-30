@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { TabCard } from '../shared/TabCard.jsx';
 import { canInspect, useInspectedTab } from '../shared/useInspectedTab.js';
 import { NO_FILTER, filterRequests } from '../core/filter.js';
-import { ms } from '../core/explain.js';
+import { actionTitle, ms } from '../core/explain.js';
+import { earlierRun } from '../core/repeat.js';
+import { Flow, FlowKey } from './Flow.jsx';
 import { totals } from '../core/stats.js';
 import { Logo } from '../shared/Logo.jsx';
 import { isBlocked, useSettings } from '../shared/settings.js';
 import { Icon } from './Icon.jsx';
-import { Method } from './bits.jsx';
+import { flowOf } from '../core/flow.js';
+import { Advice } from './Insights.jsx';
 import { Settings } from './Settings.jsx';
 import { useRecording } from './useRecording.js';
 import { PulseChart } from './PulseChart.jsx';
@@ -43,7 +46,7 @@ export function App() {
       </header>
       <Notice rec={rec} tab={tab} onSwitch={() => start(true)} />
       {inSettings && <Settings settings={settings} save={save} onClose={() => setInSettings(false)} />}
-      {session ? <Recording key={session.id} session={session} running={!!recorder} onClear={rec.clear} hidden={inSettings} />
+      {session ? <Recording key={session.id} session={session} last={rec.last} origin={rec.origin} pageTitle={recordedTitle} running={!!recorder} onClear={rec.clear} hidden={inSettings} />
         : !inSettings && <Start tab={tab} excluded={excluded} onStart={start} />}
     </>
   );
@@ -69,14 +72,25 @@ function Notice({ rec, tab, onSwitch }) {
   return <div id="notice" role="status">{text && <><span>{text}</span>{action}</>}</div>;
 }
 
-/** A fixed sample, so a first-time user sees what a recording looks like. */
+/** A fixed sample, drawn like a real recording, so a first-time user sees what to expect. */
+const EXAMPLE = (() => {
+  const call = (id, method, path, at, duration, url, json) => ({ id, method, at, duration, url: `https://shop.example${url ?? path}`, state: 'done', status: 200, type: 'Fetch',
+    endpoint: { key: method + path, method, path, host: '' }, resBody: { json } });
+  return {
+    action: { id: 'example', kind: 'click', label: 'Place order', at: 0, last: 0 },
+    requests: [
+      call('a', 'POST', '/api/orders', 4, 320, null, { id: 8123 }),
+      call('b', 'GET', '/api/orders/:id', 328, 140, '/api/orders/8123', { id: 8123, total: 55 }),
+      call('c', 'GET', '/api/offers', 470, 210, null, []),
+    ],
+  };
+})();
 const Example = () => (
   <figure className="example" aria-label="Example of a recorded action">
     <figcaption>Example</figcaption>
-    <p className="t"><span className="mark"><Icon kind="click" /></span><b>Clicked “Save cart”</b></p>
-    <div><Method method="PUT" /> /api/cart<span className="track"><i className="put" style={{ left: 0, width: '55%' }} /></span><span className="num">420 ms</span></div>
-    <div><Method method="GET" /> /api/cart<span className="track"><i className="get" style={{ left: '56%', width: '20%' }} /></span><span className="num">80 ms</span></div>
-    <ul className="changes"><li className="changed"><b>total</b> <span className="from">40</span> → 55</li></ul>
+    <Flow step={EXAMPLE} title="Clicked “Place order”" />
+    <Advice list={flowOf(EXAMPLE).insights} />
+    <FlowKey />
   </figure>
 );
 
@@ -84,8 +98,8 @@ function Start({ tab, excluded, onStart }) {
   const ready = canInspect(tab) && !excluded;
   return (
     <main id="start">
-      <h1>Use the page. See what each click did to the API.</h1>
-      <p>PulseView records GET, POST and PUT requests, links each one to the action that caused it, and shows what changed in the responses.</p>
+      <h1>One click. Every request behind it, explained.</h1>
+      <p>PulseView proves which action caused each GET, POST and PUT request, follows values from one response into the next request, and points out waits your users do not need.</p>
       <Example />
       <TabCard tab={tab} />
       {excluded && <p className="blocked">You excluded this site in Settings, so it is not recorded.</p>}
@@ -113,7 +127,13 @@ function Vitals({ requests, steps }) {
   );
 }
 
-function Recording({ session, running, onClear, hidden }) {
+/** True while the window has room for two columns. */
+function useWide() {
+  const query = matchMedia('(min-width: 860px)');
+  return useSyncExternalStore((f) => { query.addEventListener('change', f); return () => query.removeEventListener('change', f); }, () => query.matches);
+}
+
+function Recording({ session, last, origin, pageTitle, running, onClear, hidden }) {
   const [view, setView] = useState('timeline');
   const [stack, setStack] = useState([]); // opened details, innermost last: {request} or {actionId}
   const [focusId, setFocusId] = useState(null);
@@ -122,6 +142,7 @@ function Recording({ session, running, onClear, hidden }) {
   const [filter, setFilter] = useState(NO_FILTER);
   const [slowMs, setSlowMs] = useState(1000);
   const [groupBy, setGroupBy] = useState('');
+  const wide = useWide();
   const scroller = useRef(null);
   const tops = useRef([]); // scroll position of each level below the open one
   const following = useRef(true); // the timeline is scrolled to its end
@@ -144,6 +165,7 @@ function Recording({ session, running, onClear, hidden }) {
   const filtered = view === 'requests' ? filterRequests(requests, filter, session.actions) : requests;
   const { steps, background, strayErrors } = session.story({ assets });
   const top = stack.at(-1);
+  const latest = wide && steps.find((s) => s.requests.length);
   const openStep = top?.actionId && steps.find((s) => s.action.id === top.actionId);
 
   // Oldest first reads like a log: stay at the end unless the user has scrolled up.
@@ -155,6 +177,13 @@ function Recording({ session, running, onClear, hidden }) {
       <div id="overview">
         <Vitals requests={requests} steps={steps} />
         <PulseChart requests={filtered} steps={steps} running={running} onPick={pick} />
+        {latest && (
+          <section id="latest">
+            <h2>Latest action</h2>
+            <Flow key={latest.action.id} step={latest} title={actionTitle(latest.action)} limit={8} onSelect={onSelect} />
+            <button className="more" onClick={() => onAction(latest.action)}>Explain</button>
+          </section>
+        )}
       </div>
       <div id="main">
       <nav id="tabs" role="tablist">
@@ -164,11 +193,11 @@ function Recording({ session, running, onClear, hidden }) {
       </nav>
       <div id="view" role="tabpanel" ref={scroller} onScroll={onScroll}>
         {top?.request ? <Detail key={top.request.id} r={top.request} session={session} onBack={back} onAction={onAction} />
-          : openStep ? <ActionDetail key={top.actionId} step={openStep} onBack={back} onSelect={onSelect} />
-          : view === 'timeline' ? <Timeline steps={steps} background={background} strayErrors={strayErrors} dropped={session.dropped} focusId={focusId}
+          : openStep ? <ActionDetail key={top.actionId} step={openStep} earlier={earlierRun(openStep, steps, last)} origin={origin} pageTitle={pageTitle} onBack={back} onSelect={onSelect} />
+          : view === 'timeline' ? <Timeline steps={steps} origin={origin} background={background} strayErrors={strayErrors} dropped={session.dropped} focusId={focusId}
             options={options} setOptions={(o) => { following.current = true; setOptions(o); }} onSelect={onSelect} onAction={onAction} />
             : view === 'requests' ? <Requests session={session} requests={filtered} total={requests.length} filter={filter} setFilter={setFilter} groupBy={groupBy} setGroupBy={setGroupBy} onSelect={onSelect} />
-              : <Dashboard session={session} requests={requests} steps={steps} slowMs={slowMs} setSlowMs={setSlowMs}
+              : <Dashboard session={session} last={last} requests={requests} steps={steps} slowMs={slowMs} setSlowMs={setSlowMs}
                 onSelect={onSelect} onFilter={toFiltered} onAction={toAction} />}
       </div>
       </div>

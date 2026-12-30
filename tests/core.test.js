@@ -7,6 +7,9 @@ import { groupRequests, resourceOf, writesBetween } from '../src/core/group.js';
 import { bodyNote, failureHelp, failureText } from '../src/core/failure.js';
 import { isBlocked } from '../src/shared/settings.js';
 import { setPrivacy, countChanges, stringify, diffShapes, diffValues, endpointOf, maskHeaders, maskUrl, parseBody, shapeOf } from '../src/core/api.js';
+import { flowOf, improvements, whyNow } from '../src/core/flow.js';
+import { actionKey, compareRecordings } from '../src/core/repeat.js';
+import { playwrightTest, report } from '../src/core/export.js';
 import { NO_FILTER, filterRequests } from '../src/core/filter.js';
 import { Session, readStack } from '../src/core/session.js';
 import { findings, summary } from '../src/core/explain.js';
@@ -299,4 +302,97 @@ test('privacy settings hide extra fields, emails and cards', () => {
 test('excluded sites include their subdomains only', () => {
   const on = (url) => isBlocked(url, { blockedSites: 'bank.example, https://mail.test/inbox' });
   assert.deepEqual(['https://bank.example/x', 'https://my.bank.example', 'http://mail.test:81/', 'https://notbank.example', 'chrome://version', 'x'].map(on), [true, true, true, false, false, false]);
+});
+
+const reply = (s, r, duration, json, status = 200) => { s.finish(r, { status, duration }); s.setResponse(r, { json }); return r; };
+/** Order: POST gives an id, the order is read with it, exchange rates wait for no reason, then one call per product. */
+function orderFlow(s = new Session(), t = 0) {
+  s.page = { actionId: null, origin: O, until: 0 };
+  act(s, `flow${t}`, t);
+  const T = { traceId: `flow${t}` };
+  const post = reply(s, req(s, t + 5, 'POST', '/api/orders', { ...T, reqBody: { json: { sku: 'x' } } }), 100, { id: 8123, status: 'new' });
+  const order = reply(s, req(s, t + 110, 'GET', '/api/orders/8123', T), 200, { id: 8123, lines: [1, 2, 3, 4].map((productId) => ({ productId })) });
+  const rates = reply(s, req(s, t + 315, 'GET', '/api/rates', T), 200, { eur: 1.1 });
+  const products = [1, 2, 3, 4].map((id) => reply(s, req(s, t + 520, 'GET', `/api/products/${id}`, T), 50, { id, name: 'P' }));
+  return { s, post, order, rates, products, step: s.story().steps.find((x) => x.action.id === `flow${t}`) };
+}
+
+test('flow: values passed between requests, the deciding chain and needless waits', () => {
+  const { step, post, order, rates, products } = orderFlow();
+  const { nodes, total, insights } = flowOf(step);
+  const at = (r) => nodes.find((n) => n.r === r);
+  assert.equal(at(post).parent, null);
+  assert.deepEqual([at(order).uses.node.r, at(order).uses.field], [post, 'id']);
+  assert.deepEqual([at(products[1]).uses.node.r, at(products[1]).uses.field], [order, 'lines[1].productId'], 'short ids need matching names');
+  assert.equal(at(rates).uses, null); assert.equal(at(rates).after.r, order);
+  assert.equal(whyNow(at(rates)), 'Sent when GET /api/orders/:id finished');
+  assert.deepEqual([at(post), at(order), at(rates)].map((n) => n.critical), [true, true, true]);
+  assert.equal(total, 570);
+  assert.deepEqual(insights.map((i) => i.kind), ['wait', 'many']);
+  assert.equal(insights[0].request, rates);
+  assert.ok(Math.abs(insights[0].save - 205) <= 6, `saves about 205, got ${insights[0].save}`);
+});
+
+test('flow: no needless-wait advice without evidence', () => {
+  const build = (first, second = {}) => {
+    const s = new Session(); act(s, 'e', 0);
+    const T = { traceId: 'e' };
+    const a = req(s, 0, 'GET', '/api/me', T); s.finish(a, { status: 200, duration: 300 }); if (first) s.setResponse(a, first);
+    reply(s, req(s, 305, second.method ?? 'GET', second.path ?? '/api/news', T), 300, {});
+    return flowOf(s.story().steps[0]).insights.length;
+  };
+  assert.equal(build({ json: { name: 'Ada' } }), 1);
+  assert.equal(build({ json: { token: '[hidden]' } }), 0, 'a hidden value may have been used');
+  assert.equal(build(null), 0, 'an answer that was not recorded');
+  assert.equal(build({ json: { team: 'team-4411' } }, { path: '/api/news?team=team-4411' }), 0, 'the value is used');
+  assert.equal(build({ json: { name: 'Ada' } }, { method: 'POST' }), 0, 'a save may have to wait');
+});
+
+test('flow: coincidences are not taken for use', () => {
+  const s = new Session(); act(s, 'c', 0);
+  reply(s, req(s, 0, 'GET', '/api/list?page=1', { traceId: 'c' }), 50, { page: 1, year: 2026, count: 7, items: [{ id: 3 }] });
+  reply(s, req(s, 60, 'GET', '/api/news/7?page=1&year=2026', { traceId: 'c' }), 50, {});
+  assert.equal(flowOf(s.story().steps[0]).nodes[1].uses, null);
+});
+
+test('improvements merge repeated advice and find answers that never change', () => {
+  const s = new Session(); orderFlow(s, 0); orderFlow(s, 10000);
+  for (let i = 0; i < 4; i++) reply(s, req(s, 30000 + i * 5000, 'GET', '/api/settings'), 10, { a: 1 });
+  const list = improvements(s.story().steps, s.list());
+  assert.deepEqual(list.map((i) => [i.kind, i.times]), [['wait', 2], ['many', 2], ['same', 1]]);
+  assert.match(list[2].title, /gave the same answer 4 times/);
+});
+
+test('the same action in two recordings is compared', () => {
+  const run = (change) => {
+    const s = new Session();
+    s.page = { actionId: null, origin: O, until: 0 };
+    s.addAction({ id: 'z', kind: 'click', label: 'Cart (2)', where: 'button#cart', at: 0, last: 0 });
+    const T = { traceId: 'z' };
+    reply(s, req(s, 5, 'GET', '/api/cart', T), 50, change ? { total: '5' } : { total: 5 });
+    if (change) { const f = req(s, 6, 'POST', '/api/log', T); s.finish(f, { status: 500, duration: 900 }); }
+    else { reply(s, req(s, 6, 'POST', '/api/log', T), 40, {}); reply(s, req(s, 6, 'PUT', '/api/seen', T), 40, {}); }
+    return s.story().steps;
+  };
+  const same = compareRecordings(run(false), run(false));
+  assert.deepEqual([same.compared, same.changed.length, same.missing], [1, 0, 0]);
+  const { changed } = compareRecordings(run(false), run(true));
+  assert.deepEqual(changed[0].differences.map((d) => d.text), [
+    'POST /api/log now fails: 500 Internal Server Error', 'GET /api/cart answers in another shape: total went from number to string',
+    'No longer sent: PUT /api/seen', 'Slower: 906 ms, before 55 ms']);
+  assert.equal(actionKey({ kind: 'click', where: 'a', label: 'Cart (2)' }), actionKey({ kind: 'click', where: 'a', label: 'Cart (3)' }));
+});
+
+test('exports: a report and a test, safe to paste', () => {
+  const { step } = orderFlow();
+  const md = report({ step, title: 'Shop | <b>' });
+  assert.match(md, /Uses id from POST/); assert.match(md, /Shop \\\| \\<b\\>/); assert.match(md, /Could be better/);
+  step.action.where = 'form > button#go'; step.action.label = "It's";
+  const spec = playwrightTest([step], { origin: O });
+  assert.match(spec, /page\.locator\('#go'\)\.click\(\)/);
+  assert.match(spec, /\^\\\/api\\\/orders\\\/\[\^\/\]\+\$/);
+  assert.equal((spec.match(/waitForResponse/g) || []).length, 4, 'one per endpoint');
+  step.action.where = 'button'; step.action.label = "'); evil('";
+  const lines = playwrightTest([step], { origin: O }).split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+  assert.ok(!/[^\\]'\); evil/.test(lines), 'page text cannot leave its string');
 });

@@ -3,16 +3,19 @@ import { actionTitle, contractText, endpointName, ms, plural } from '../core/exp
 import { METHODS, statusOf } from '../core/filter.js';
 import { byDuration, byOutcome, endpoints, failures, headline, overTime, percent, slowestActions, totals } from '../core/stats.js';
 import { TICKS, scale, tickText } from './pulse-chart.js';
+import { Improvements, Regression } from './Insights.jsx';
 import { Method, bytes, clock } from './bits.jsx';
 
 const SLOW = [300, 500, 1000, 2000, 5000];
 const at = (d) => ({ left: `${scale(d) * 100}%` });
 
-export function Dashboard({ session, requests, steps, slowMs, setSlowMs, onSelect, onFilter, onAction }) {
+export function Dashboard({ session, last, requests, steps, slowMs, setSlowMs, onSelect, onFilter, onAction }) {
   if (!requests.length) return <p className="empty">No requests yet. Use the page, and the numbers will appear here.</p>;
   return (
     <div className="dash">
       <Summary requests={requests} slowMs={slowMs} onFilter={onFilter} dropped={session.dropped} />
+      <Regression last={last} steps={steps} onSelect={onSelect} onAction={onAction} />
+      <Improvements steps={steps} requests={requests} onSelect={onSelect} />
       <OverTime requests={requests} />
       <div className="pair">
         <Bars title="Response time" rows={byDuration(requests)} />

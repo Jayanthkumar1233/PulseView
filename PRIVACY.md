@@ -18,6 +18,8 @@ To show which tab is being inspected, it also reads the title and address of the
 ## Where it is kept
 
 - **Recordings** exist only in the memory of the open panel. Closing the panel deletes them.
+  When you record the same site again, the recording before it is kept in memory too, to compare the two. Clear deletes both.
+- **Copies:** "Copy report" and "Copy test" put text on your clipboard only when you press them. Hidden values stay hidden.
 - **Settings** are saved in Chrome's local extension storage on your computer.
 
 ## What is hidden
