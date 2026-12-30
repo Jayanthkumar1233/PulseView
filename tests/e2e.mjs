@@ -74,9 +74,9 @@ try {
   assert.match(detail, /\[hidden\]/);
   await press('Requests', '#tabs'); await wait(200);
   await press('/api/cart', '.rows'); await wait(200); await shot('3-detail');
-  await press('API', '#tabs'); await wait(200); await shot('4-api');
+  await press('Dashboard', '#tabs'); await wait(200); await shot('4-dashboard');
   await panel.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
-  await shot('5-api-dark'); await press('Story', '#tabs'); await shot('6-story-dark');
+  await shot('5-dashboard-dark'); await press('Story', '#tabs'); await shot('6-story-dark');
 
   await panel.close(); await wait(500);
   const attached = () => worker.evaluate((tabId) => chrome.debugger.sendCommand({ tabId }, 'Page.enable').then(() => true, () => false), tabId);

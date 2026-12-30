@@ -7,7 +7,7 @@ import { useRecording } from './useRecording.js';
 import { PulseChart } from './PulseChart.jsx';
 import { Story } from './Story.jsx';
 import { Requests } from './Requests.jsx';
-import { Endpoints } from './Endpoints.jsx';
+import { Dashboard } from './Dashboard.jsx';
 import { Detail } from './Detail.jsx';
 
 export function App() {
@@ -64,7 +64,7 @@ function Start({ tab, onStart }) {
   );
 }
 
-const TABS = [['story', 'Story'], ['requests', 'Requests'], ['api', 'API']];
+const TABS = [['story', 'Story'], ['requests', 'Requests'], ['dashboard', 'Dashboard']];
 
 function Recording({ session, running, onClear }) {
   const [view, setView] = useState('story');
@@ -72,6 +72,7 @@ function Recording({ session, running, onClear }) {
   const [focusId, setFocusId] = useState(null);
   const [assets, setAssets] = useState(false);
   const [filter, setFilter] = useState(NO_FILTER);
+  const [slowMs, setSlowMs] = useState(1000);
   const [groupBy, setGroupBy] = useState('');
   const scroller = useRef(null);
   const listTop = useRef(0);
@@ -83,7 +84,9 @@ function Recording({ session, running, onClear }) {
   const onSelect = (r) => { if (!selected) listTop.current = scroller.current.scrollTop; show(view, r); };
   const back = () => { flushSync(() => setSelected(null)); scroller.current.scrollTop = listTop.current; };
   const clear = () => { onClear(); show(view); };
-  const pick = (mark) => { if (mark.request) onSelect(mark.request); else { show('story'); setFocusId(mark.action.id); } };
+  const toAction = (action) => { show('story'); setFocusId(action.id); };
+  const toFiltered = (change) => { setFilter({ ...NO_FILTER, ...change }); show('requests'); };
+  const pick = (mark) => (mark.request ? onSelect(mark.request) : toAction(mark.action));
 
   const requests = session.list({ assets });
   // On the Requests tab the chart shows exactly what the list shows.
@@ -101,7 +104,8 @@ function Recording({ session, running, onClear }) {
         {selected ? <Detail key={selected.id} r={selected} session={session} onBack={back} />
           : view === 'story' ? <Story steps={steps} background={background} dropped={session.dropped} focusId={focusId} onSelect={onSelect} />
             : view === 'requests' ? <Requests session={session} requests={filtered} total={requests.length} filter={filter} setFilter={setFilter} groupBy={groupBy} setGroupBy={setGroupBy} onSelect={onSelect} />
-              : <Endpoints session={session} assets={assets} onSelect={onSelect} />}
+              : <Dashboard session={session} requests={requests} steps={steps} slowMs={slowMs} setSlowMs={setSlowMs}
+                onSelect={onSelect} onFilter={toFiltered} onAction={toAction} />}
       </div>
     </div>
   );

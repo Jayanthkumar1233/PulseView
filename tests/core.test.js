@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { byDuration, byOutcome, endpoints, failures, headline, overTime, percentile, settleTime, totals } from '../src/core/stats.js';
 import { groupRequests, resourceOf, writesBetween } from '../src/core/group.js';
 import { countChanges, stringify, diffShapes, diffValues, endpointOf, maskHeaders, maskUrl, parseBody, shapeOf } from '../src/core/api.js';
 import { NO_FILTER, filterRequests } from '../src/core/filter.js';
@@ -168,4 +169,57 @@ test('related requests are grouped by resource', () => {
   assert.deepEqual(groupRequests([a, b, c, d], 'resource', s.actions).map((g) => g.requests), [[d], [a, b, c]]);
   assert.equal(groupRequests([a, b, c, d], 'endpoint', s.actions).length, 3);
   assert.deepEqual(writesBetween([a, b, c, d], a.at, c), [b]);
+});
+
+/** A small recording with known numbers. */
+function sample() {
+  const s = new Session();
+  const end = (r, status, duration, error) => { s.finish(r, { status, duration, error, size: 10 }); return r; };
+  end(req(s, 1000, 'GET', '/fast'), 200, 40);
+  end(req(s, 1500, 'GET', '/fast'), 200, 60);
+  end(req(s, 3000, 'GET', '/slow'), 200, 1500);
+  end(req(s, 3100, 'POST', '/buy'), 422, 100);
+  end(req(s, 5000, 'POST', '/buy'), 422, 100);
+  end(req(s, 5100, 'PUT', '/x'), null, 9000, 'net::ERR_FAILED');
+  req(s, 5200, 'GET', '/fast');
+  return s.list();
+}
+
+test('totals leave unfinished and broken requests out of the average', () => {
+  const t = totals(sample());
+  assert.equal(t.average, 360); // (40 + 60 + 1500 + 100 + 100) / 5
+  assert.equal(t.median, 100);
+  assert.equal(t.p95, 1500);
+  assert.deepEqual([t.count, t.pending, t.failed, t.failedShare, t.timed], [7, 1, 3, 0.5, 5]);
+  assert.equal(totals([]).average, null);
+  assert.equal(percentile([5], 95), 5);
+});
+
+test('distributions count every request once', () => {
+  const list = sample();
+  assert.deepEqual(byOutcome(list).map((o) => o.count), [3, 0, 2, 0, 1]);
+  assert.deepEqual(byDuration(list).map((d) => d.count), [1, 1, 2, 0, 0, 1, 0]);
+  const { step, slots } = overTime(list);
+  assert.equal(step, 1000);
+  assert.deepEqual(slots.map((s) => s.total), [2, 0, 2, 0, 3]);
+  assert.deepEqual([slots[4].GET, slots[4].POST, slots[4].PUT], [1, 1, 1]);
+  const long = overTime([{ at: 0, method: 'GET' }, { at: 3600000, method: 'GET' }]);
+  assert.ok(long.slots.length <= 30 && long.slots.reduce((n, s) => n + s.total, 0) === 2);
+  for (const o of byOutcome(list)) assert.equal(filterRequests(list, { ...NO_FILTER, status: o.id }, new Map()).length, o.count, o.label);
+});
+
+test('failures are grouped and slow endpoints ranked', () => {
+  const list = sample();
+  assert.deepEqual(failures(list).map((f) => [f.reason, f.requests.length]), [['422', 2], ['net::ERR_FAILED', 1]]);
+  const rows = endpoints(list, 1000);
+  assert.equal(rows[0].endpoint.path, '/slow');
+  assert.deepEqual(rows.map((r) => r.slow), [true, false, false, false]);
+  assert.equal(rows.at(-1).average, null);
+  assert.match(headline(list, 1000), /^7 requests to 4 endpoints\. 3 failed, most often POST x\.test\/buy \(422\)\. The average response took 360 ms; the slowest endpoint is GET x\.test\/slow at 1\.50 s on average\.$/);
+});
+
+test('waiting time ends when the action goes quiet', () => {
+  const call = (at, duration) => ({ at, duration });
+  assert.equal(settleTime({ at: 0 }, [call(100, 200), call(2500, 100)]), 2600);
+  assert.equal(settleTime({ at: 0 }, [call(100, 200), call(5000, 50), call(10000, 50)]), 300);
 });

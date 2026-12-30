@@ -73,6 +73,23 @@ const RAW = {
   '/api/bad': ['application/json', '{"password":"leak-me","open":'],
 };
 
+// One click makes a known mix of traffic, so the dashboard's numbers can be checked.
+const TRAFFIC = `<!doctype html><meta charset="utf-8"><title>Traffic lab</title><h1>Traffic lab</h1>
+<button id="mix">Make traffic</button><button id="more">Read products</button>
+<script>
+const json = { 'content-type': 'application/json' };
+let n = 0;
+const products = () => fetch('/api/products?q=' + n++);
+more.onclick = products;
+mix.onclick = async () => {
+  await Promise.all([products(), products(), products(), products(), products(), products()]);
+  await fetch('/api/recommendations?a'); await fetch('/api/recommendations?b');
+  for (let i = 0; i < 3; i++) await fetch('/api/coupon', { method: 'POST', headers: json, body: '{"code":"X"}' });
+  await fetch('/api/broken', { method: 'PUT', headers: json, body: '{}' });
+  await fetch('/api/dropped').catch(() => {});
+};
+</script>`;
+
 export function createDemo() {
   let reads = 0;
   const cart = { total: 0, items: [] };
@@ -100,7 +117,8 @@ export function createDemo() {
   return http.createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
-    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA };
+    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC };
+    if (path === '/api/dropped') { req.socket.destroy(); return; }
     if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
     const raw = path === '/api/v1/profile' ? ['application/json', PROFILES[Math.min(reads++, 1)]] : RAW[path];
     if (raw) { res.writeHead(200, { 'content-type': raw[0] }).end(raw[1]); return; }

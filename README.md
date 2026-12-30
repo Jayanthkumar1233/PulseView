@@ -17,7 +17,7 @@ close and reopen DevTools.
 
 Run `npm run demo` and open http://localhost:4173 for a page to try it on. http://localhost:4173/lab has harder cases:
 a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe. http://localhost:4173/data
-has JSON that changes between calls.
+has JSON that changes between calls, and http://localhost:4173/traffic makes a mix of fast, slow and failing requests.
 
 ## What it shows
 
@@ -27,7 +27,8 @@ has JSON that changes between calls.
   filter. Select a request for its query, headers, bodies, size and timing.
 - **Compare:** inside a request, pick any earlier call to the same endpoint and see the added, deleted and modified fields
   of its response or payload.
-- **API:** response fields that appeared, vanished or changed type, and duration per endpoint.
+- **Dashboard:** a summary in words, average response time, requests over time, response times, results, failed requests,
+  slow APIs, the longest waits per user action, and response fields that appeared, vanished or changed type.
 
 ## How a request is linked to an action
 
@@ -49,6 +50,14 @@ async stack traces, and `src/core/session.js` reads them back.
 - Whole numbers of any size are compared exactly.
 - "By resource" groups `/api/v2/cart` with `/api/v2/cart/items/7`, using the first meaningful part of the path.
 - "In between" lists writes to the same resource between two reads. That is a hint, not proof of the cause.
+
+## How the dashboard counts
+
+- Averages use every request that got a complete response, including 4xx and 5xx. Requests that broke off, are still
+  running, or are event streams are left out.
+- An API is slow when its average reaches the limit you choose (1 s at first).
+- "Longest waits" runs from the action until its requests are done, and stops at the first pause of over 3 s.
+- It covers what the panel holds: the latest 1,500 requests since recording started or was cleared.
 
 ## Limits
 
