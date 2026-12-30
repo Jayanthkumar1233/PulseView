@@ -22,7 +22,7 @@ try {
   panel.on('console', (m) => ['error', 'warn'].includes(m.type()) && errors.push(m.text()));
   await panel.setViewport({ width: 420, height: 800, deviceScaleFactor: 2 });
   await panel.goto(worker.url().replace('background.js', `panel.html?tab=${tabId}`));
-  await panel.waitForSelector('#start button:enabled');
+  await panel.waitForSelector('#start .primary:enabled');
   const press = async (label) => {
     await panel.evaluate((l) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(l)).click(), label);
     await wait(200);
@@ -61,10 +61,10 @@ try {
   assert.equal(await panel.$eval('#vitals', (v) => v.innerText), before);
   await press('Stop'); await panel.reload(); await panel.waitForSelector('#start');
   await panel.waitForSelector('.blocked');
-  assert.match(await panel.$eval('#start', (v) => v.innerText), /You excluded this site in Settings/, 'settings are kept, the recording is not');
-  assert.equal(await panel.$('#start button:enabled'), null);
+  assert.match(await panel.$eval('#start', (v) => v.innerText), /You excluded this site in Settings/, 'settings are kept');
+  assert.equal(await panel.$('#start .primary:enabled'), null);
   const stored = await panel.evaluate(() => chrome.storage.local.get(null));
-  assert.deepEqual(Object.keys(stored).sort(), ['blockedSites', 'bodies', 'hiddenFields', 'personal'], 'only settings are stored');
+  assert.deepEqual(Object.keys(stored).sort(), ['blockedSites', 'bodies', 'hiddenFields', 'personal'], 'only settings are in extension storage');
 
   await settings(); await wait(150); await check('Light'); await wait(150);
   assert.equal(await panel.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 255, 255)');

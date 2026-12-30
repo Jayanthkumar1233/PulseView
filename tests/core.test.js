@@ -311,9 +311,9 @@ function orderFlow(s = new Session(), t = 0) {
   act(s, `flow${t}`, t);
   const T = { traceId: `flow${t}` };
   const post = reply(s, req(s, t + 5, 'POST', '/api/orders', { ...T, reqBody: { json: { sku: 'x' } } }), 100, { id: 8123, status: 'new' });
-  const order = reply(s, req(s, t + 110, 'GET', '/api/orders/8123', T), 200, { id: 8123, lines: [1, 2, 3, 4].map((productId) => ({ productId })) });
+  const order = reply(s, req(s, t + 110, 'GET', '/api/orders/8123', T), 200, { id: 8123, lines: [1, 2, 3, 4, 5].map((productId) => ({ productId })) });
   const rates = reply(s, req(s, t + 315, 'GET', '/api/rates', T), 200, { eur: 1.1 });
-  const products = [1, 2, 3, 4].map((id) => reply(s, req(s, t + 520, 'GET', `/api/products/${id}`, T), 50, { id, name: 'P' }));
+  const products = [1, 2, 3, 4, 5].map((id) => reply(s, req(s, t + 520, 'GET', `/api/products/${id}`, T), 50, { id, name: 'P' }));
   return { s, post, order, rates, products, step: s.story().steps.find((x) => x.action.id === `flow${t}`) };
 }
 
@@ -359,8 +359,8 @@ test('improvements merge repeated advice and find answers that never change', ()
   const s = new Session(); orderFlow(s, 0); orderFlow(s, 10000);
   for (let i = 0; i < 4; i++) reply(s, req(s, 30000 + i * 5000, 'GET', '/api/settings'), 10, { a: 1 });
   const list = improvements(s.story().steps, s.list());
-  assert.deepEqual(list.map((i) => [i.kind, i.times]), [['wait', 2], ['many', 2], ['same', 1]]);
-  assert.match(list[2].title, /gave the same answer 4 times/);
+  assert.deepEqual(list.map((i) => [i.kind, i.times]), [['wait', 2], ['many', 2], ['poll', 1]]);
+  assert.match(list[2].title, /polled about every 5\.00 s, and the answer never changed/);
 });
 
 test('the same action in two recordings is compared', () => {

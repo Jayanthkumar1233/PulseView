@@ -2,7 +2,7 @@
 import { diffShapes, shapeOf } from './api.js';
 import { actionTitle, contractText, endpointName, ms, plural } from './explain.js';
 import { failureText } from './failure.js';
-import { settleTime } from './stats.js';
+import { isTimed, percent, percentile, settleTime } from './stats.js';
 
 /** The same control with the same name. Numbers may differ: "Cart (2)" and "Cart (3)". */
 export function actionKey({ kind, where, label }) {
@@ -76,4 +76,25 @@ export function compareRecordings(before, now) {
   }
   const changed = pairs.filter((p) => p.differences.length);
   return { compared: pairs.length, changed, same: pairs.length - changed.length, missing };
+}
+
+/** Endpoints of two recordings: new, gone, broken, repaired, slower and faster ones. */
+export function compareEndpoints(before, now) {
+  const group = (list) => Map.groupBy(list.filter((r) => r.state !== 'pending' && !r.mocked && !r.replayed), (r) => r.endpoint.key);
+  const a = group(before), b = group(now), out = [];
+  const facts = (calls) => ({ share: calls.filter((r) => r.state === 'failed').length / calls.length, p50: percentile(calls.filter(isTimed).map((r) => r.duration), 50) });
+  for (const [key, calls] of b) {
+    const request = calls.at(-1), name = `${request.method} ${endpointName(request)}`, old = a.get(key), is = facts(calls);
+    if (!old) { out.push({ level: 'info', request, text: `New endpoint: ${name}` }); continue; }
+    const was = facts(old);
+    if (is.share > was.share + 0.2) out.push({ level: 'critical', request: calls.findLast((r) => r.state === 'failed'), text: `Fails more often: ${name}, ${percent(is.share)} of requests, before ${percent(was.share)}` });
+    else if (was.share > is.share + 0.2) out.push({ level: 'good', request, text: `Fails less often: ${name}, ${percent(is.share)} of requests, before ${percent(was.share)}` });
+    if (is.p50 !== null && was.p50 !== null && Math.abs(is.p50 - was.p50) >= 100) {
+      if (is.p50 >= was.p50 * 1.5) out.push({ level: 'warning', request, text: `Slower: ${name}, typically ${ms(is.p50)}, before ${ms(was.p50)}` });
+      else if (was.p50 >= is.p50 * 1.5) out.push({ level: 'good', request, text: `Faster: ${name}, typically ${ms(is.p50)}, before ${ms(was.p50)}` });
+    }
+  }
+  for (const [key, calls] of a) if (!b.has(key)) out.push({ level: 'info', request: null, text: `Not called now: ${calls[0].method} ${endpointName(calls[0])}` });
+  const rank = { critical: 0, warning: 1, info: 2, good: 3 };
+  return out.sort((x, y) => rank[x.level] - rank[y.level]);
 }

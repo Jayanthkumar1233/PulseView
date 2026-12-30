@@ -48,6 +48,14 @@ try {
   assert.match(await text(side, '.tabcard'), /Demo shop/);
   const second = await browser.newPage(); await second.goto(`${site}/strict`); await wait(500);
   assert.match(await text(side, '.tabcard'), /Strict page/, 'the side panel follows the active tab');
+  // Following is a choice: pinned first, then the recording moves with the user.
+  await click(side, 'Record without reloading'); await wait(900);
+  assert.match(await text(side, '#bar'), /Recording: Strict page/);
+  await page.bringToFront(); await wait(1200);
+  assert.match(await text(side, '#bar'), /Recording: Strict page/, 'pinned by default');
+  await side.click('[aria-label="Pin to this tab"]'); await wait(1800);
+  assert.match(await text(side, '#bar'), /Recording: Demo shop/, 'follows once unpinned');
+  assert.equal(await attached(worker, `${site}/strict`), false, 'the tab left behind is let go');
   console.log('popup and side panel passed');
 } finally { await browser.close(); }
 
@@ -82,7 +90,7 @@ try {
   const tabId = await worker.evaluate(async () => (await chrome.tabs.query({})).find((t) => t.title === 'Demo shop').id);
   const rival = await browser.newPage();
   await rival.goto(worker.url().replace('background.js', `panel.html?tab=${tabId}`));
-  await rival.waitForSelector('#start button:enabled');
+  await rival.waitForSelector('#start .primary:enabled');
   await click(rival, 'Record without reloading'); await wait(800);
   assert.match(await text(panel, '#notice'), /moved to another PulseView panel/);
   assert.match(await text(rival, '#bar'), /Recording: Demo shop/);

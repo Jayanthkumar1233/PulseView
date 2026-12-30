@@ -27,16 +27,36 @@ function isCard(text) {
 export const maskText = (text) => (personal && typeof text === 'string'
   ? text.replace(EMAIL, HIDDEN).replace(CARD, (n) => (isCard(n) ? HIDDEN : n)) : text);
 
+/** The same, whatever the setting. For text that leaves this computer. */
+export const scrub = (text) => text.replace(EMAIL, HIDDEN).replace(CARD, (n) => (isCard(n) ? HIDDEN : n));
+
+/** Puts the real values back where an edited, masked document still says [hidden]. */
+export function unmask(edited, real) {
+  if (edited === HIDDEN) return real === undefined ? edited : real;
+  if (Array.isArray(edited)) return edited.map((v, i) => unmask(v, Array.isArray(real) ? real[i] : undefined));
+  if (edited && typeof edited === 'object') return Object.fromEntries(Object.entries(edited).map(([k, v]) => [k, unmask(v, real && typeof real === 'object' ? real[k] : undefined)]));
+  return edited;
+}
+
 const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{12,}|(?=.*\d)[\w-]{20,})$/i;
 
 export function template(url) {
   return new URL(url).pathname.split('/').map((s) => (ID_SEGMENT.test(s) ? ':id' : s)).join('/');
 }
 
+/** The name of a GraphQL operation: many share one address, so the name tells them apart. */
+function operationOf(body) {
+  const b = Array.isArray(body) ? body[0] : body;
+  if (!b || typeof b !== 'object') return null;
+  if (typeof b.operationName === 'string' && b.operationName) return b.operationName.slice(0, 80);
+  const named = typeof b.query === 'string' && /^\s*(?:query|mutation|subscription)\s+(\w+)/.exec(b.query);
+  return named ? named[1].slice(0, 80) : null;
+}
+
 /** Requests with the same key are treated as calls to the same endpoint. */
 export function endpointOf(method, url, body, pageOrigin) {
   const u = new URL(url);
-  const op = body && typeof body === 'object' && typeof body.operationName === 'string' ? body.operationName : null;
+  const op = operationOf(body) ?? (/graphql/i.test(u.pathname) ? u.searchParams.get('operationName') : null);
   const path = template(url) + (op ? ` · ${op}` : '');
   // The usual development setup, a page and an API on two ports of one machine, only needs the port.
   const page = pageOrigin && pageOrigin !== 'null' ? new URL(pageOrigin) : null;

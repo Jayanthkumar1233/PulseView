@@ -21,6 +21,12 @@ export function serverMessage(r) {
   return [detail, j.detail, j.message, j.error_description, j.error?.message, j.title, j.error].map(text).find((m) => m && !generic.has(m)) || '';
 }
 
+/** GraphQL reports errors inside a normal 200 answer. */
+export function graphqlError(r) {
+  const errors = r.endpoint?.path.includes(' · ') && r.status === 200 && r.resBody?.json?.errors;
+  return Array.isArray(errors) && errors.length ? text(errors[0]?.message) || 'no message' : '';
+}
+
 /** Short, for lists: "500 Internal Server Error: Report database is down". */
 export function failureText(r) {
   if (r.error) return SHORT.find(([re]) => re.test(r.error))?.[1] ?? r.error;

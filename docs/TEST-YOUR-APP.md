@@ -14,6 +14,10 @@
 | Open an action with **Explain** | Which values one request passed to the next, and which chain decided the wait |
 | Change your code, choose **Stop**, then **Record again**, and repeat the same clicks | Dashboard, "Compared with your last recording": what behaves differently |
 | Press **Copy as test** in the Timeline | A Playwright test. Fill in what you typed, because PulseView never records it |
+| Rename a field in a backend response and load it again | API tab: a breaking change |
+| Double-click a save button | Dashboard: "was sent 2 times within a second" |
+| Close the panel and open it again | The recording under **Saved recordings** |
+| Open a request, choose **Mock or delay**, status 500, and use the page | How your page handles the failure |
 | Leave the page idle for a minute | Polling under Background, not under your last click |
 
 If a link says "likely, by timing" after a reload, note the button and the library that sends the request.

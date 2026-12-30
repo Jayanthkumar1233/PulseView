@@ -9,7 +9,7 @@ export const average = (list) => (list.length ? sum(list) / list.length : null);
 /** Nearest-rank percentile: always a duration that really happened. */
 export function percentile(list, p) {
   if (!list.length) return null;
-  const s = [...list].sort((a, b) => a - b);
+  const s = Float64Array.from(list).sort(); // several times faster than sorting a plain list
   return s[Math.max(0, Math.ceil((p / 100) * s.length) - 1)];
 }
 
@@ -37,15 +37,15 @@ export function totals(requests) {
 const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600, 86400].map((s) => s * 1000);
 
 /** Requests per time slot, split by method. Slots are round lengths, at most `max` of them. */
-export function overTime(requests, max = 30) {
+export function overTime(requests, max = 30, keys = METHODS, keyOf = (r) => r.method) {
   if (!requests.length) return { step: STEPS[0], slots: [] };
   const first = Math.min(...requests.map((r) => r.at)), last = Math.max(...requests.map((r) => r.at));
   const step = STEPS.find((s) => Math.floor(last / s) - Math.floor(first / s) < max) ?? STEPS.at(-1);
   const start = Math.floor(first / step);
   const slots = Array.from({ length: Math.floor(last / step) - start + 1 }, (_, i) => ({
-    at: (start + i) * step, total: 0, ...Object.fromEntries(METHODS.map((m) => [m, 0])),
+    at: (start + i) * step, total: 0, ...Object.fromEntries(keys.map((m) => [m, 0])),
   }));
-  for (const r of requests) { const s = slots[Math.floor(r.at / step) - start]; s[r.method]++; s.total++; }
+  for (const r of requests) { const s = slots[Math.floor(r.at / step) - start]; const k = keyOf(r); if (k in s) { s[k]++; s.total++; } }
   return { step, slots };
 }
 
@@ -85,7 +85,7 @@ export function endpoints(requests, slowMs) {
     const times = durations(calls);
     const avg = average(times);
     return {
-      key, calls, endpoint: calls[0].endpoint, average: avg, slowest: times.length ? Math.max(...times) : null,
+      key, calls, endpoint: calls[0].endpoint, average: avg, p50: percentile(times, 50), p95: percentile(times, 95), bytes: sum(calls.map((r) => r.size || 0)), slowest: times.length ? Math.max(...times) : null,
       timed: calls.filter(isTimed), failed: calls.filter((r) => r.state === 'failed').length, slow: avg !== null && avg >= slowMs,
     };
   }).sort((a, b) => (b.average ?? -1) - (a.average ?? -1));
@@ -129,4 +129,55 @@ export function headline(requests, slowMs) {
     parts.push(`The average response took ${ms(t.average)}${rows.length > 1 ? `; the slowest endpoint is ${top.endpoint.method} ${endpointName(top.calls[0])} at ${ms(top.average)} on average` : ''}.`);
   }
   return parts.join(' ');
+}
+
+/** The most requests that were running at the same moment. */
+export function mostParallel(requests) {
+  const edges = requests.filter((r) => r.duration !== null).flatMap((r) => [[r.at, 1], [r.at + r.duration, -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let now = 0, most = 0;
+  for (const [, step] of edges) { now += step; most = Math.max(most, now); }
+  return most;
+}
+
+/** Squarified treemap: [{value, ...}] to the same items with x, y, w, h that fill the area. */
+export function treemap(items, w, h) {
+  const list = items.filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
+  const total = sum(list.map((i) => i.value)), out = [];
+  if (!total || w <= 0 || h <= 0) return out;
+  const scale = (w * h) / total;
+  let x = 0, y = 0, row = [];
+  const worst = (r, side) => { const a = sum(r.map((i) => i.value)) * scale; return Math.max(...r.map((i) => { const v = i.value * scale; return Math.max((side * side * v) / (a * a), (a * a) / (side * side * v)); })); };
+  const place = () => {
+    const side = Math.min(w, h), thick = (sum(row.map((i) => i.value)) * scale) / side;
+    let along = 0;
+    for (const i of row) {
+      const length = (i.value * scale) / thick;
+      out.push(w >= h ? { ...i, x, y: y + along, w: thick, h: length } : { ...i, x: x + along, y, w: length, h: thick });
+      along += length;
+    }
+    if (w >= h) { x += thick; w -= thick; } else { y += thick; h -= thick; }
+    row = [];
+  };
+  for (const item of list) {
+    if (row.length && worst([...row, item], Math.min(w, h)) > worst(row, Math.min(w, h))) place();
+    row.push(item);
+  }
+  if (row.length) place();
+  return out;
+}
+
+const IDLE = 150; // ms. A longer pause is drawn this wide
+/** Where each request starts on a time line without the long pauses. Returns {starts, span, cut}. */
+export function withoutIdle(requests) {
+  const starts = new Map();
+  let busyUntil = null, cut = 0, span = 1;
+  for (const r of [...requests].sort((a, b) => a.at - b.at)) {
+    busyUntil ??= r.at;
+    if (r.at - busyUntil > IDLE) cut += r.at - busyUntil - IDLE;
+    const start = r.at - requests[0].at - cut;
+    starts.set(r, start);
+    span = Math.max(span, start + (r.duration ?? 0));
+    busyUntil = Math.max(busyUntil, r.at + (r.duration ?? 0));
+  }
+  return { starts, span, cut };
 }

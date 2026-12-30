@@ -22,7 +22,7 @@ try {
   panel.on('console', (m) => ['error', 'warn'].includes(m.type()) && errors.push(m.text()));
   await panel.setViewport({ width: 420, height: 800, deviceScaleFactor: 2 });
   await panel.goto(worker.url().replace('background.js', `panel.html?tab=${tabId}`));
-  await panel.waitForSelector('#start button:enabled');
+  await panel.waitForSelector('#start .primary:enabled');
   const press = async (label) => {
     await panel.evaluate((l) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(l)).click(), label);
     await wait(200);

@@ -6,6 +6,9 @@ export function canInspect(tab) {
   return /^(https?|file):/.test(url) && !/^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/.test(url);
 }
 
+/** The tab this panel can never leave: the one DevTools belongs to, or one named in the address (used by the tests). */
+export const fixedTab = () => globalThis.chrome?.devtools?.inspectedWindow?.tabId ?? (Number(new URLSearchParams(location.search).get('tab')) || null);
+
 /**
  * The tab PulseView is looking at, kept up to date.
  * - In DevTools: always the tab DevTools is attached to, whichever tab is in front.
@@ -16,8 +19,7 @@ export function useInspectedTab() {
   const [tab, setTab] = useState(undefined);
   useEffect(() => {
     let alive = true, windowId, current;
-    const query = Number(new URLSearchParams(location.search).get('tab')) || null; // used by the end-to-end test
-    const fixed = chrome.devtools?.inspectedWindow?.tabId ?? query;
+    const fixed = fixedTab();
     const refresh = async () => {
       let next = null;
       try {

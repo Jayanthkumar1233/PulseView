@@ -1,5 +1,8 @@
 import { actionTitle, endpointName, plural } from '../core/explain.js';
 import { playwrightTest, report } from '../core/export.js';
+import { har, htmlReport } from '../core/share.js';
+import { stringify } from '../core/api.js';
+import { download } from './download.js';
 import { flowOf } from '../core/flow.js';
 import { narrate } from '../core/narrate.js';
 import { ms } from '../core/explain.js';
@@ -22,6 +25,8 @@ export function ActionDetail({ step, earlier, origin, pageTitle, onBack, onSelec
         <button className="btn" onClick={onBack}>Back</button>
         <CopyButton title="A bug report for this action, in Markdown" text={() => report({ step, title: pageTitle })}>Copy report</CopyButton>
         <CopyButton title="A Playwright test for this action" text={() => playwrightTest([step], { origin, title: actionTitle(action) })}>Copy test</CopyButton>
+        <button className="btn small" title="A web page to attach to a bug report. Hidden values stay hidden" onClick={() => download(`${actionTitle(action)}.html`, htmlReport(step, { title: pageTitle, origin }), 'text/html')}>Save HTML</button>
+        <button className="btn small" disabled={!requests.length} title="Opens in DevTools and other network tools. Hidden values stay hidden" onClick={() => download(`${actionTitle(action)}.har`, stringify(har(requests, pageTitle), 1))}>Save HAR</button>
       </div>
       <h2 className="title">{actionTitle(action)}</h2>
       <dl className="facts">

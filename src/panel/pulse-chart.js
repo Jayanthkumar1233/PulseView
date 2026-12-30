@@ -68,8 +68,11 @@ export class Pulse {
   loop() {
     if (!this.running) return;
     this.end = Date.now();
+    const before = performance.now();
     this.draw();
-    this.timer = setTimeout(() => requestAnimationFrame(() => this.loop()), this.still.matches ? 1000 : FRAME);
+    // On a slow computer, draw less often rather than take time from the rest of the panel.
+    const rest = Math.min(1000, Math.max(FRAME, (performance.now() - before) * 8));
+    this.timer = setTimeout(() => requestAnimationFrame(() => this.loop()), this.still.matches ? 1000 : rest);
   }
 
   draw() {
@@ -116,17 +119,21 @@ export class Pulse {
       this.marks.push({ x: px, y: base + 12, action, text: () => `${action.number}. ${title}\n${count}` });
     }
 
-    const tops = []; // stems first, so no dot's halo cuts a neighbour's stem
+    // Dots that would cover each other are drawn once, the latest one. The spot depends on time, not on pixels, so nothing flickers.
+    const spots = new Map(), spot = (WINDOW / (w - PAD.left - PAD.right)) * 2;
     for (const r of this.data.requests) {
       const px = x(r.at);
       if (px < PAD.left) continue;
       const py = y(r.duration ?? (r.state === 'pending' ? this.end - r.at : MIN));
+      spots.set(`${Math.floor(r.at / spot)} ${Math.round(py / 3)} ${r.method}${r.state}${r.confidence === 'background'}`, { r, px, py });
+    }
+    const tops = [...spots.values()]; // stems first, so no dot's halo cuts a neighbour's stem
+    for (const { r, px, py } of tops) {
       c.strokeStyle = color(`--${r.method.toLowerCase()}`);
       c.globalAlpha = r.confidence === 'background' ? 0.45 : 1;
       c.lineWidth = 2;
       c.beginPath(); c.moveTo(px, base); c.lineTo(px, py); c.stroke();
       c.globalAlpha = 1;
-      tops.push({ r, px, py });
     }
     for (const { r, px, py } of tops) {
       const failed = r.state === 'failed';

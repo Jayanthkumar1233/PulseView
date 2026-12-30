@@ -7,10 +7,12 @@
  * When there is only "after", the wait may have been unnecessary.
  */
 import { HIDDEN, stringify } from './api.js';
-import { endpointName, ms, plural } from './explain.js';
+import { endpointName, ms } from './explain.js';
+import { duplicates, unchanged } from './waste.js';
 
 const CLOSE = 50; // ms between one request ending and the next starting
 const MAX_LEAVES = 3000;
+const MAX_RELATED = 150; // requests of one action whose order is worked out. A page that keeps loading can send thousands
 const REFERENCE = /(id|key|code|slug|ref|number|no)s?$/i; // fields that point at something
 
 const plain = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -97,7 +99,7 @@ export function flowOf({ action, requests }) {
 function build(action, requests) {
   const list = [...requests].sort((a, b) => a.at - b.at).map((r) => ({ r, uses: null, after: null, gap: 0, parent: null, children: [], depth: 0, critical: false }));
   const acted = (r) => (action.last && action.last <= r.at ? action.last : action.at);
-  for (const [i, n] of list.entries()) {
+  for (const [i, n] of list.slice(0, MAX_RELATED).entries()) {
     const earlier = list.slice(0, i).filter((p) => endOf(p.r) <= n.r.at + 1).sort((a, b) => endOf(a.r) - endOf(b.r));
     const last = earlier.at(-1);
     if (last && endOf(last.r) > acted(n.r)) { n.after = last; n.gap = Math.max(0, n.r.at - endOf(last.r)); }
@@ -136,7 +138,7 @@ function without(list, free, action) {
 
 function insightsOf(list, total, action) {
   const out = [];
-  for (const n of list) {
+  for (const n of list.length > MAX_RELATED ? [] : list) {
     const p = n.after;
     if (!p || n.uses || n.gap > CLOSE || n.r.method !== 'GET' || p.r.method !== 'GET' || n.r.mainDocument || p.r.mainDocument) continue;
     if (n.r.state !== 'done' || p.r.state !== 'done' || !readable(p.r) || p.r.url === n.r.url) continue;
@@ -152,7 +154,7 @@ function insightsOf(list, total, action) {
   const reads = list.map((n) => n.r).filter((r) => r.method === 'GET' && !r.mainDocument);
   for (const calls of Map.groupBy(reads, (r) => r.endpoint.key).values()) {
     const distinct = new Set(calls.map((r) => r.url)).size;
-    if (distinct >= 4 && calls[0].endpoint.path.includes(':id')) {
+    if (distinct >= 5 && calls[0].endpoint.path.includes(':id')) {
       out.push({
         kind: 'many', key: `many ${calls[0].endpoint.key}`, request: calls[0], save: 0,
         title: `${name(calls[0])} was called ${distinct} times, once per item`,
@@ -160,17 +162,7 @@ function insightsOf(list, total, action) {
       });
     }
   }
-  const writes = list.map((n) => n.r).filter((r) => r.method !== 'GET');
-  for (const calls of Map.groupBy(reads, (r) => r.url).values()) {
-    if (calls.length < 2) continue;
-    if (writes.some((w) => w.at >= calls[0].at && w.at <= calls.at(-1).at)) continue; // reading again after a change is fine
-    out.push({
-      kind: 'twice', key: `twice ${calls[0].endpoint.key}`, request: calls[1], save: 0,
-      title: `${name(calls[0])} was asked ${calls.length} times by one action`,
-      detail: 'The address is identical and nothing was saved in between. Share one result. React’s StrictMode also does this, in development only.',
-    });
-  }
-  return out;
+  return [...out, ...duplicates(list.map((n) => n.r))];
 }
 
 /** Why a request started when it did, in words. */
@@ -185,20 +177,15 @@ export function improvements(steps, requests) {
   const found = new Map();
   for (const step of steps) {
     for (const i of flowOf(step).insights) {
+      if (i.kind === 'twice') continue; // looked for below, also between actions, such as a double click
       const same = found.get(i.key);
       if (!same) found.set(i.key, { ...i, times: 1 });
       else { same.times++; if (i.save > same.save) Object.assign(same, i); }
     }
   }
-  for (const calls of Map.groupBy(requests.filter((r) => r.method === 'GET' && r.changes), (r) => r.url).values()) {
-    const again = calls.filter((r) => r.changes.since !== null);
-    if (again.length < 3 || again.some((r) => r.changes.values.length)) continue;
-    const r = again.at(-1);
-    found.set(`same ${r.url}`, {
-      kind: 'same', key: `same ${r.url}`, request: r, save: 0, times: 1,
-      title: `${name(r)} gave the same answer ${again.length + 1} times`,
-      detail: `Fetched again ${plural(again.length, 'time')} without any change. A cache, or asking less often, would avoid most of it.`,
-    });
+  for (const i of [...duplicates(requests), ...unchanged(requests)]) {
+    const same = found.get(i.key);
+    if (same) same.times++; else found.set(i.key, i);
   }
   return [...found.values()].sort((a, b) => b.save - a.save || b.times - a.times);
 }

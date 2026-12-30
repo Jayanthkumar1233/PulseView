@@ -2,11 +2,13 @@
 import { pageHook } from './hook.js';
 import { appFrames } from './explain.js';
 import { readStack } from './session.js';
-import { maskHeaders, maskText, maskUrl, parseBody } from './api.js';
+import { HIDDEN, endpointOf, maskHeaders, maskText, maskUrl, parseBody, parseJson, stringify, unmask } from './api.js';
+import { ownHeaders } from './share.js';
 
 const METHODS = new Set(['GET', 'POST', 'PUT']);
 const MAX_BODY = 2_000_000;
 const BODIES_OFF = 'Not recorded. Recording bodies is turned off in Settings.';
+const MAX_RAW = 1000;
 const BINDING = '__pulseviewSend';
 
 export class Recorder {
@@ -18,6 +20,11 @@ export class Recorder {
     this.on = on;
     this.live = new Map(); // CDP request id -> request being recorded
     this.seq = 0;
+    this.paused = false;
+    this.children = new Map(); // CDP session id -> target, for iframes and workers
+    this.rules = []; // { key, url, status, body, delay }: answers to fake or hold back
+    this.ruled = new Map(); // CDP request id -> rule, when Chrome held the request before announcing it
+    this.raw = new Map(); // request id -> unmasked originals for sending again. Never shown, saved or exported.
     this.traced = false;
     this.onEvent = (source, method, params) => {
       if (source.tabId !== tabId) return;
@@ -77,9 +84,11 @@ export class Recorder {
 
   async 'Target.attachedToTarget'({ sessionId, targetInfo, waitingForDebugger }) {
     const to = { ...this.target, sessionId };
+    this.children.set(sessionId, to);
     const isPage = targetInfo.type === 'iframe';
     try {
       await this.instrument(to, isPage);
+      if (this.rules.length) await this.applyRules(to);
       // Already running before we arrived: observe only, as for the main page.
       if (isPage && !waitingForDebugger) await this.send('Runtime.evaluate', { expression: `(${pageHook})('${BINDING}', true)` }, to);
     } catch (e) {
@@ -91,7 +100,96 @@ export class Recorder {
     }
   }
 
+  'Target.detachedFromTarget'({ sessionId }) { this.children.delete(sessionId); }
+
   reload() { return this.send('Page.reload'); }
+
+  /** Fakes or delays answers from now on, until the recording stops. */
+  async setRules(rules) {
+    this.rules = rules;
+    await this.applyRules(this.target);
+    for (const to of this.children.values()) await this.applyRules(to).catch(() => {}); // the frame may be gone
+  }
+
+  applyRules(to) {
+    if (!this.rules.length) return this.send('Fetch.disable', {}, to);
+    // Only addresses with a rule are held, so nothing else gets slower. * and ? are wildcards here.
+    const patterns = [...new Set(this.rules.map((x) => x.url))].map((url) => ({ urlPattern: `${url}*`, requestStage: 'Request' }));
+    return this.send('Fetch.enable', { patterns }, to);
+  }
+
+  async 'Fetch.requestPaused'({ requestId, networkId, request }, source) {
+    const to = source.sessionId ? { ...this.target, sessionId: source.sessionId } : this.target;
+    let json = null;
+    try { json = JSON.parse(request.postData); } catch { /* not JSON */ }
+    const matches = (method) => this.rules.find((x) => x.key === endpointOf(method, request.url, json, '').key);
+    const asked = Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'access-control-request-method')?.[1];
+    const rule = matches(request.method === 'OPTIONS' && asked ? asked : request.method);
+    try {
+      if (!rule) { await this.send('Fetch.continueRequest', { requestId }, to); return; }
+      if (networkId) {
+        const r = this.live.get(networkId);
+        if (r) this.mark(r, rule); else this.ruled.set(networkId, rule);
+      }
+      if (rule.delay && request.method !== 'OPTIONS') await new Promise((done) => setTimeout(done, rule.delay));
+      if (rule.status === null) { await this.send('Fetch.continueRequest', { requestId }, to); return; }
+      const origin = Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'origin')?.[1];
+      const headers = { 'Content-Type': 'application/json', 'X-PulseView-Mock': '1',
+        ...(origin && { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Allow-Headers': Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'access-control-request-headers')?.[1] ?? 'content-type' }) };
+      const bytes = new TextEncoder().encode(request.method === 'OPTIONS' ? '' : rule.body);
+      let binary = '';
+      for (const b of bytes) binary += String.fromCharCode(b);
+      await this.send('Fetch.fulfillRequest', {
+        requestId, responseCode: request.method === 'OPTIONS' ? 204 : rule.status, body: btoa(binary),
+        responseHeaders: Object.entries(headers).map(([name, value]) => ({ name, value })),
+      }, to);
+    } catch { /* the page gave up on the request meanwhile */ }
+  }
+
+  mark(r, rule) { r.mocked = rule.status !== null; r.delayed = rule.delay || 0; }
+
+  /**
+   * Sends a recorded request again from the page, so it uses the page's own sign-in.
+   * Text that still says [hidden] gets its real value back, which exists only in this panel's memory.
+   */
+  async replay(r, { url, body }) {
+    const raw = this.raw.get(r.id);
+    if (!this.active) throw new Error('The recording has stopped.');
+    if (!raw) throw new Error('This request is too old to send again.');
+    let target = raw.url;
+    if (url !== r.url) {
+      const next = new URL(url), before = new URL(raw.url);
+      if (!/^https?:$/.test(next.protocol)) throw new Error('Only http and https addresses can be used.');
+      // Never carry this request's sign-in or secrets to another server.
+      if (next.origin !== before.origin) throw new Error(`The address must stay on ${before.origin}.`);
+      for (const [k, v] of next.searchParams) if ((v === 'hidden' || v === HIDDEN) && before.searchParams.has(k)) next.searchParams.set(k, before.searchParams.get(k));
+      target = next.href;
+    }
+    let data;
+    if (r.method !== 'GET') {
+      data = raw.body;
+      if (body !== null) {
+        let edited;
+        try { edited = parseJson(body); } catch (e) { throw new Error(`The body is not valid JSON: ${e.message}`, { cause: e }); }
+        let original;
+        try { original = parseJson(raw.body); } catch { /* it was not JSON */ }
+        data = stringify(unmask(edited, original));
+        if (data.includes(`"${HIDDEN}"`)) throw new Error('A hidden value could not be put back. Type a value in its place.');
+      }
+    }
+    if (this.options().blocked(target)) throw new Error('This site is excluded in Settings.');
+    const id = crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0');
+    const at = Date.now();
+    this.session.addAction({ id, kind: 'replay', label: `${r.method} ${r.endpoint.path}`, at, last: at, page: '' });
+    const credentials = Object.entries(r.resHeaders ?? {}).some(([k, v]) => k.toLowerCase() === 'access-control-allow-credentials' && v === 'true') ? 'include' : 'same-origin';
+    let code = `fetch(${JSON.stringify(target)}, ${JSON.stringify({ method: r.method, headers: Object.fromEntries(ownHeaders(raw.headers)), body: data, credentials })}).catch(() => {})`;
+    for (const c of [...id].reverse()) code = `(function __pv_${c}() { return ${code}; })()`; // the same trace a click leaves
+    this.replaying = id;
+    const { exceptionDetails } = await this.send('Runtime.evaluate', { expression: `void ${code}` });
+    if (exceptionDetails) throw new Error('The page could not send it.');
+    this.on.change();
+    return id;
+  }
 
   async stop() {
     if (!this.active) return;
@@ -109,6 +207,8 @@ export class Recorder {
       r.state = 'unknown';
     }
     this.live.clear();
+    this.raw.clear();
+    this.ruled.clear();
     this.on.stop(reason);
   }
 
@@ -119,7 +219,7 @@ export class Recorder {
     const m = JSON.parse(payload); // from the page, so untrusted: check it
     if (m.t === 'hello') { if (m.top) this.traced = !!m.traced; }
     else if (m.t === 'action' && /^[0-9a-f]{8}$/.test(m.id) && Number.isFinite(m.at) && Number.isFinite(m.last)) {
-      if (this.options().blocked(`http://${m.host}`)) return;
+      if (this.paused || this.options().blocked(`http://${m.host}`)) return;
       const text = (v, max = 60) => (typeof v === 'string' ? maskText(v.slice(0, max)) : '');
       const names = (v) => (Array.isArray(v) ? v.slice(0, 12).map((x) => text(x)).filter(Boolean) : []);
       this.session.addAction({
@@ -135,7 +235,7 @@ export class Recorder {
 
   'Runtime.exceptionThrown'({ timestamp, exceptionDetails: d }) {
     // Chrome replays errors from before the recording
-    if (timestamp < this.startedAt || this.options().blocked(this.pageUrl)) return;
+    if (this.paused || timestamp < this.startedAt || this.options().blocked(this.pageUrl)) return;
     const { traceId, frames } = readStack(d.stackTrace);
     const place = appFrames(frames)[0] || (d.url ? { url: d.url, line: d.lineNumber + 1 } : null);
     this.session.addError({
@@ -149,7 +249,7 @@ export class Recorder {
   'Page.navigatedWithinDocument'({ frameId, url }) {
     if (frameId !== this.mainFrame) return;
     this.pageUrl = url;
-    if (this.options().blocked(url)) return;
+    if (this.paused || this.options().blocked(url)) return;
     const u = new URL(maskUrl(url));
     this.session.addRoute({ at: Date.now(), path: u.pathname + u.search + u.hash });
     this.on.change();
@@ -166,11 +266,11 @@ export class Recorder {
     const { request } = e;
     const mainDocument = e.type === 'Document' && e.frameId === this.mainFrame;
     if (mainDocument) this.pageUrl = request.url;
-    if (!METHODS.has(request.method) || !/^https?:/.test(request.url)) return;
+    if (this.paused || !METHODS.has(request.method) || !/^https?:/.test(request.url)) return;
     const { bodies, blocked } = this.options();
     if (blocked(request.url) || blocked(e.documentURL) || blocked(this.pageUrl)) return;
     const type = Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] || '';
-    const { traceId, frames } = readStack(e.initiator?.stack);
+    const { traceId, frames, repeats } = readStack(e.initiator?.stack);
     const byBrowser = mainDocument && !this.pageNavigates && !e.redirectResponse;
     if (mainDocument) this.pageNavigates = false;
     const r = this.session.addRequest({
@@ -185,9 +285,16 @@ export class Recorder {
       reqHeaders: maskHeaders(request.headers),
       reqBody: bodies ? parseBody(request.postData, type) : null,
       reqBodyNote: !bodies && request.hasPostData ? BODIES_OFF : null,
-      traceId, frames,
+      traceId, frames, repeats,
     });
     this.live.set(e.requestId, r);
+    const rule = this.ruled.get(e.requestId);
+    if (rule) { this.mark(r, rule); this.ruled.delete(e.requestId); }
+    if (traceId && traceId === this.replaying) r.replayed = true;
+    if (/^(XHR|Fetch)$/.test(r.type)) {
+      this.raw.set(r.id, { url: request.url, headers: request.headers, body: request.postData });
+      if (this.raw.size > MAX_RAW) this.raw.delete(this.raw.keys().next().value);
+    }
     if (bodies && request.hasPostData && !request.postData) this.loadRequestBody(r, e.requestId, type, source);
     this.on.change();
   }
@@ -197,6 +304,7 @@ export class Recorder {
     if (/multipart/i.test(type)) { r.reqBodyNote = 'Multipart body, not shown.'; return; }
     try {
       const { postData } = await this.send('Network.getRequestPostData', { requestId }, to);
+      if (postData.length <= MAX_BODY && this.raw.has(r.id)) this.raw.get(r.id).body = postData;
       if (postData.length > MAX_BODY) r.reqBodyNote = 'Larger than 2 MB, not recorded.';
       else r.reqBody = parseBody(postData, type);
     } catch {
@@ -266,4 +374,26 @@ export class Recorder {
     }
     this.on.change();
   }
+
+  // --- WebSockets ---
+
+  'Network.webSocketCreated'({ requestId, url, initiator }) {
+    if (this.paused || this.options().blocked(url.replace(/^ws/, 'http')) || this.options().blocked(this.pageUrl)) return;
+    const { traceId, frames } = readStack(initiator?.stack);
+    this.session.addSocket({ id: requestId, url: maskUrl(url), at: Date.now(), traceId, frames: [], code: appFrames(frames)[0] ?? null });
+    this.on.change();
+  }
+
+  frame(out, { requestId, response }) {
+    if (this.paused || !this.session.sockets.has(requestId)) return;
+    const data = response.payloadData ?? '';
+    const body = !this.options().bodies ? null : response.opcode !== 1 ? { text: 'Binary message, not shown.' } : parseBody(data.slice(0, 20000));
+    this.session.addFrame(requestId, { at: Date.now(), out, size: data.length, body });
+    this.on.change();
+  }
+
+  'Network.webSocketFrameSent'(e) { this.frame(true, e); }
+  'Network.webSocketFrameReceived'(e) { this.frame(false, e); }
+  'Network.webSocketFrameError'({ requestId, errorMessage }) { const s = this.session.sockets.get(requestId); if (s) { s.error = maskText(String(errorMessage).slice(0, 200)); this.on.change(); } }
+  'Network.webSocketClosed'({ requestId }) { const s = this.session.sockets.get(requestId); if (s) { s.closed = Date.now(); this.on.change(); } }
 }

@@ -20,7 +20,8 @@ export function bytes(n) {
   return n < 1e6 ? `${(n / 1000).toFixed(1)} kB` : `${(n / 1e6).toFixed(1)} MB`;
 }
 
-export const clock = (t) => new Date(t).toLocaleTimeString();
+const TIME = new Intl.DateTimeFormat([], { timeStyle: 'medium' }); // made once: creating one per call is slow
+export const clock = (t) => TIME.format(t);
 export const Status = ({ r }) => <span className={`status ${r.state === 'failed' ? 'fail' : r.state === 'done' && r.status < 300 ? 'ok' : ''}`}>{statusOf(r)}</span>;
 /** Colour plus the word, so the method never depends on colour alone. */
 export const Method = ({ method }) => <span className={`method ${method.toLowerCase()}`}>{method}</span>;

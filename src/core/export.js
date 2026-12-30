@@ -58,6 +58,7 @@ export function playwrightTest(steps, { origin = '', title = 'recorded with Puls
   if (ordered[0]?.action.kind !== 'load' && origin) out.push(`  await page.goto(${js(origin + (ordered[0]?.action.page ?? '/'))});`);
   let n = 0;
   for (const { action, requests } of ordered) {
+    if (action.kind === 'replay') continue;
     let act;
     if (action.kind === 'load') act = `page.goto(${js(origin + action.label)})`;
     else if (action.kind === 'click') act = `${locator(action)}.click()`;

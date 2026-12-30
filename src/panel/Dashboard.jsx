@@ -1,21 +1,49 @@
-import { useState } from 'react';
-import { actionTitle, contractText, endpointName, ms, plural } from '../core/explain.js';
+import { startTransition, useEffect, useState } from 'react';
+import { improvements } from '../core/flow.js';
+import { health } from '../core/health.js';
+import { actionTitle, endpointName, ms, plural } from '../core/explain.js';
 import { METHODS, statusOf } from '../core/filter.js';
 import { byDuration, byOutcome, endpoints, failures, headline, overTime, percent, slowestActions, totals } from '../core/stats.js';
 import { TICKS, scale, tickText } from './pulse-chart.js';
 import { Improvements, Regression } from './Insights.jsx';
+import { Drift } from './Api.jsx';
 import { Method, bytes, clock } from './bits.jsx';
 
 const SLOW = [300, 500, 1000, 2000, 5000];
 const at = (d) => ({ left: `${scale(d) * 100}%` });
 
-export function Dashboard({ session, last, requests, steps, slowMs, setSlowMs, onSelect, onFilter, onAction }) {
+export function Dashboard(props) {
+  const { session, requests, slowMs, onFilter } = props;
+  const [ready, setReady] = useState(false);
+  // The summary first. The rest is worked out in slices, so opening a long recording does not freeze the panel.
+  useEffect(() => { startTransition(() => setReady(true)); }, []);
   if (!requests.length) return <p className="empty">No requests yet. Use the page, and the numbers will appear here.</p>;
   return (
     <div className="dash">
+      {ready && <Judgement {...props} />}
       <Summary requests={requests} slowMs={slowMs} onFilter={onFilter} dropped={session.dropped} />
-      <Regression last={last} steps={steps} onSelect={onSelect} onAction={onAction} />
-      <Improvements steps={steps} requests={requests} onSelect={onSelect} />
+      {ready && <Rest {...props} />}
+    </div>
+  );
+}
+
+function Judgement({ session, requests, steps, budgets, slowMs, onFilter }) {
+  return <Health session={session} requests={requests} advice={adviceFor(steps, requests)} budgets={budgets} slowMs={slowMs} onFilter={onFilter} />;
+}
+
+/** The health score and the advice list need the same answer in the same drawing. */
+const known = new WeakMap();
+function adviceFor(steps, requests) {
+  if (!known.has(steps)) known.set(steps, improvements(steps, requests));
+  return known.get(steps);
+}
+const AdviceList = ({ steps, requests, onSelect }) => <Improvements list={adviceFor(steps, requests)} onSelect={onSelect} />;
+
+function Rest({ session, last, requests, steps, slowMs, setSlowMs, origin, onCompare, onSelect, onFilter, onAction }) {
+  return (
+    <>
+      <Regression session={session} last={last} origin={origin} steps={steps} requests={requests} onCompare={onCompare} onSelect={onSelect} onAction={onAction} />
+      <AdviceList steps={steps} requests={requests} onSelect={onSelect} />
       <OverTime requests={requests} />
       <div className="pair">
         <Bars title="Response time" rows={byDuration(requests)} />
@@ -25,10 +53,10 @@ export function Dashboard({ session, last, requests, steps, slowMs, setSlowMs, o
       <Endpoints requests={requests} slowMs={slowMs} setSlowMs={setSlowMs} onSelect={onSelect} />
       <Actions steps={steps} onAction={onAction} />
       <section className="block log">
-        <h2>Response shape changes</h2>
-        <ShapeChanges session={session} onSelect={onSelect} />
+        <h2>Contract drift</h2>
+        <Drift session={session} onSelect={onSelect} />
       </section>
-    </div>
+    </>
   );
 }
 
@@ -159,7 +187,7 @@ function Endpoints({ requests, slowMs, setSlowMs, onSelect }) {
             <div className="plot">
               <span className="limit" style={at(slowMs)} />
               {row.average !== null && <span className={`med ${m}`} style={at(row.average)} />}
-              {row.timed.slice(-60).map((r) => (
+              {row.timed.slice(-40).map((r) => (
                 <button key={r.id} className={`${m} ${r.state}`} style={at(r.duration)} title={`${statusOf(r)}, ${ms(r.duration)}, ${clock(r.at)}`}
                   aria-label={`${statusOf(r)}, ${ms(r.duration)}`} onClick={() => onSelect(r)} />
               ))}
@@ -192,23 +220,16 @@ function Actions({ steps, onAction }) {
   );
 }
 
-function ShapeChanges({ session, onSelect }) {
-  if (!session.contractChanges.length) {
-    return <p className="dim">None so far. PulseView compares each JSON response with the one before it from the same endpoint, and lists fields that appear, disappear or change type.</p>;
-  }
+/** One score, and what each lost point is for. */
+function Health({ session, requests, advice, budgets, slowMs, onFilter }) {
+  const h = health({ requests, advice, drift: session.contractChanges, budgets, slowMs });
+  if (!h) return null;
   return (
-    <ul>
-      {session.contractChanges.slice(-50).reverse().map((c) => {
-        const action = session.actions.get(c.request.actionId);
-        return (
-          <li key={c.request.id + c.kind + c.path}>
-            <button onClick={() => onSelect(c.request)}>
-              {c.request.method} {endpointName(c.request)}: {contractText(c)}
-              <span className="dim"> ({action && `${actionTitle(action)}, `}{clock(c.request.at)})</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <section className="block" id="health">
+      <p className="score"><b>{h.score}</b><span><strong>{h.level}</strong><span className="dim">Session health, out of 100</span></span></p>
+      {h.lost.length ? (
+        <ul>{h.lost.map((l) => <li key={l.text}><span className="num">−{l.points}</span>{l.filter ? <button onClick={() => onFilter(l.filter)}>{l.text}</button> : <span>{l.text}</span>}</li>)}</ul>
+      ) : <p className="dim">No failures, slow responses, needless requests or breaking changes.</p>}
+    </section>
   );
 }

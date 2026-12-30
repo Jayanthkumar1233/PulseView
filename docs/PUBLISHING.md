@@ -38,10 +38,14 @@ PulseView shows what your web app does with its API, organised by what the user 
 - Copy a recording as a Playwright test, or an action as a bug report.
 - What changed: fields added, deleted or modified since the last response.
 - Failures in plain words, with the server's own message and where to look.
-- A dashboard with response times, slow APIs and failed requests.
+- Contract drift alerts: fields that vanished or changed type, also since an earlier recording.
+- Waste found and explained: duplicates, N+1 calls and pointless polling.
+- Graphs that filter the list, a health score, and time limits per endpoint.
+- Edit and send again, mock or delay, and copy as cURL, fetch, Postman, HAR, OpenAPI or TypeScript.
 - Works in DevTools or beside the page. Records GET, POST and PUT.
 
-Private by design: recordings stay in the panel and nothing is sent anywhere.
+Private by design: recordings stay on your computer with secrets hidden. Nothing is sent anywhere, unless you turn on
+explanations by Claude and press Send.
 
 ### Single purpose
 
@@ -50,4 +54,5 @@ Show developers which user actions cause API requests in the tab they are inspec
 ### Permission reasons
 
 Use the table in `PRIVACY.md`. For **remote code**, answer no. For **data usage**, declare website content, web history
-and user activity as handled on the device only, and confirm they are not sold or transferred.
+and user activity, and confirm they are not sold. They stay on the device, except the text a user chooses to send to
+Anthropic with "Ask Claude to explain". Say so in the form.

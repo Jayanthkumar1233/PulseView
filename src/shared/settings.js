@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 
-/** Kept in chrome.storage.local: on this computer only. Recordings are never stored. */
+/** Kept in chrome.storage.local: on this computer only. Recordings are kept in IndexedDB, see core/store.js. */
 export const DEFAULTS = {
   theme: 'auto', // auto, light, dark
   bodies: true, // record request and response bodies
   personal: false, // also hide email addresses and card numbers
   hiddenFields: '', // extra field names to hide
   blockedSites: '', // sites never to record
+  save: true, // keep recordings on this computer after the panel closes
+  follow: false, // move the recording along when the user changes tabs
+  ai: false, // offer to send a masked failure to Claude for an explanation
+  budgets: {}, // endpoint -> longest time it may take, in ms
 };
 
 export const words = (text) => String(text).split(/[\s,;]+/).map((w) => w.trim().toLowerCase()).filter(Boolean);

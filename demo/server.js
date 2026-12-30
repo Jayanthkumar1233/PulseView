@@ -1,4 +1,5 @@
 // A tiny shop to try PulseView on: node demo/server.js, then open http://localhost:4173
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 
@@ -139,7 +140,38 @@ burst.onclick = async () => {
 const ROWS = Array.from({ length: 20 }, (_, id) => ({ id, name: 'Row ' + id, tags: ['a', 'b'], nested: { ok: true } }));
 const THANKS = '<!doctype html><meta charset="utf-8"><title>Thanks</title><h1>Thanks</h1>';
 
+// Patterns PulseView should flag, an API that changes, GraphQL and a WebSocket.
+const WASTE = `<!doctype html><meta charset="utf-8"><title>Waste lab</title><h1>Waste lab</h1>
+<button id="twice">Pay twice</button> <button id="list">Open the list</button> <button id="poll">Poll 5 times</button>
+<button id="read">Read account</button> <button id="change">Change the API</button>
+<button id="gql">GraphQL query</button> <button id="gqlbad">GraphQL error</button> <button id="chat">Chat</button> <span id="out"></span>
+<script>
+const send = (method, url, body) => fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+twice.onclick = () => { send('POST', '/api/pay', { amount: 5 }); send('POST', '/api/pay', { amount: 5 }); };
+list.onclick = async () => { const { ids } = await (await fetch('/api/items')).json(); await Promise.all(ids.map((id) => fetch('/api/items/' + id))); };
+poll.onclick = () => { let n = 0; const ask = () => { fetch('/api/notifications'); if (++n < 5) setTimeout(ask, 600); }; ask(); };
+read.onclick = async () => { const r = await fetch('/api/account'); out.textContent = r.status + ' ' + JSON.stringify(await r.json()); };
+change.onclick = () => send('PUT', '/api/version', { version: 2 });
+gql.onclick = () => send('POST', '/graphql', { query: 'query Cart { cart { total } }' });
+gqlbad.onclick = () => send('POST', '/graphql', { operationName: 'Pay', query: 'mutation Pay { pay }' });
+chat.onclick = () => { const s = new WebSocket('ws://' + location.host + '/chat'); s.onopen = () => s.send(JSON.stringify({ say: 'hello', token: 'socket-secret' })); s.onmessage = () => setTimeout(() => s.close(), 100); };
+</script>`;
+const ACCOUNTS = { 1: { id: 7, name: 'Ada', plan: 'free' }, 2: { id: '7', name: 'Ada', role: 'admin' } };
+
+/** Just enough of a WebSocket to answer short text messages with the same text. */
+function echo(req, socket) {
+  const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  socket.on('error', () => {});
+  socket.on('data', (d) => {
+    if ((d[0] & 15) !== 1) { socket.end(Buffer.from([0x88, 0])); return; }
+    const size = d[1] & 127, mask = d.subarray(2, 6), text = Buffer.from(d.subarray(6, 6 + size).map((b, i) => b ^ mask[i % 4]));
+    socket.write(Buffer.concat([Buffer.from([0x81, size]), text]));
+  });
+}
+
 export function createDemo() {
+  let version = 1;
   let reads = 0;
   const cart = { total: 0, items: [] };
   const routes = {
@@ -161,17 +193,22 @@ export function createDemo() {
     'GET /api/from-worker': () => [40, { ok: true }],
     'POST /api/pay': () => [120, { paid: 5 }],
     'PUT /api/v1/profile/settings': (b) => [40, { saved: b.theme }],
+    'GET /api/items': () => [60, { ids: [11, 12, 13, 14, 15, 16] }],
+    'GET /api/account': () => [40, ACCOUNTS[version]],
+    'PUT /api/version': (b) => { version = b.version; return [20, { ok: true }]; },
+    'POST /graphql': (b) => [40, b.operationName === 'Pay' ? { errors: [{ message: 'Card declined' }] } : { data: { cart: { total: 12 } } }],
     'GET /api/notifications': () => [25, { unread: 0 }],
   };
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
-    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS, '/load': LOAD, '/shop': SHOP };
+    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS, '/load': LOAD, '/shop': SHOP, '/waste': WASTE };
     if (path.startsWith('/api/tick/')) { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ at: req.url, rows: ROWS })); return; }
     if (path === '/api/dropped') { req.socket.destroy(); return; }
     if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
     const raw = path === '/api/v1/profile' ? ['application/json', PROFILES[Math.min(reads++, 1)]] : RAW[path];
     if (raw) { res.writeHead(200, { 'content-type': raw[0] }).end(raw[1]); return; }
+    if (/^\/api\/items\/\d+$/.test(path)) { setTimeout(() => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: Number(path.split('/')[3]), name: 'Item' })), 50); return; }
     if (path === '/worker.js') { res.setHeader('content-type', 'text/javascript'); res.end("onmessage = () => fetch('/api/from-worker');"); return; }
     if (path === '/api/old') { res.writeHead(302, { location: '/api/products' }).end(); return; }
     if (path === '/strict') { // no eval, no inline handlers allowed beyond the nonce
@@ -197,6 +234,8 @@ export function createDemo() {
     const text = JSON.stringify(json);
     setTimeout(() => res.writeHead(status, { 'content-type': 'application/json' }).end(text), delay);
   });
+  server.on('upgrade', echo);
+  return server;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

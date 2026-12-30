@@ -1,6 +1,6 @@
 /** Plain-language descriptions, built only from recorded facts. */
 import { stringify } from './api.js';
-import { failureText } from './failure.js';
+import { graphqlError, failureText } from './failure.js';
 
 export function ms(n) {
   if (n === null || n === undefined) return '…';
@@ -26,6 +26,7 @@ export function actionTitle({ kind, label, form }) {
     case 'scroll': return 'Scrolled';
     case 'history': return 'Went back or forward';
     case 'load': return `Loaded ${label}`;
+    case 'replay': return `Sent ${label} again from PulseView`;
     default: return kind;
   }
 }
@@ -59,8 +60,10 @@ export function findings(requests) {
     out.push({ level: 'critical', request: r, text: `${r.method} ${endpointName(r)} failed: ${failureText(r)}` });
   }
   for (const r of requests) {
+    const problem = graphqlError(r);
+    if (problem) out.push({ level: 'critical', request: r, text: `${r.method} ${endpointName(r)} answered with a GraphQL error: ${problem}` });
     const n = r.changes?.contract.length;
-    if (n) out.push({ level: 'warning', request: r, text: `${r.method} ${endpointName(r)} changed shape: ${contractText(r.changes.contract[0])}${n > 1 ? `, and ${n - 1} more` : ''}` });
+    if (n) out.push({ level: r.changes.contract.some((c) => c.kind !== 'added') ? 'warning' : 'info', request: r, text: `${r.method} ${endpointName(r)} changed shape: ${contractText(r.changes.contract[0])}${n > 1 ? `, and ${n - 1} more` : ''}` });
   }
   const same = new Map();
   for (const r of requests) {
@@ -94,7 +97,7 @@ export function appFrames(frames) {
 
 export const CONFIDENCE = {
   proven: { name: 'Proven', why: 'The call stack of this request leads back to this action.' },
-  likely: { name: 'Likely', why: 'It started within a second of this action. The call stack does not confirm it.' },
+  likely: { name: 'Likely', why: 'An estimate: it started within 2 seconds of this action, and the call stack does not confirm it.' },
   load: { name: 'Page load', why: 'It was sent while the page was loading.' },
   background: { name: 'Background', why: 'No user action leads to it: a timer, polling, or a script working by itself.' },
 };

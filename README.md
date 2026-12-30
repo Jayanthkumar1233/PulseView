@@ -15,9 +15,13 @@ PulseView answers harder questions, and says how sure it is.
 | Why was this request sent only now? | It finds values of earlier responses in later requests: `GET /orders/8123` uses `id` from `POST /orders`. |
 | Did the user have to wait that long? | It marks the chain that decided the wait, and points out requests that waited for an answer they did not use, with the time that could be saved. |
 | Did my change break something? | Record again, repeat the clicks, and see requests that are new, gone, failing, slower or answering in another shape. |
+| Did the API change under me? | It remembers the fields of every response per method, route and status, and alerts when one is **gone or changed type**, also since an earlier recording. |
+| Which requests are waste? | It finds duplicates, N+1 calls and polling whose answer never changes, and says what to do instead. |
 | Can I keep this as a test? | It writes a Playwright test that repeats the clicks and expects the requests they were proven to cause. |
 
-![Two recordings compared](docs/images/compare.png)
+![Graphs that filter the request list](docs/images/graphs.png)
+
+To look around without a website, choose **Open a sample** on the start page.
 
 ## How it works
 
@@ -30,16 +34,19 @@ flowchart LR
     R[recorder.js<br>Chrome DevTools Protocol] --> S[session.js<br>who caused what]
     S --> F[flow.js<br>values, waits, advice]
     S --> C[repeat.js<br>compare two runs]
-    S --> D[api.js<br>JSON and shape differences]
-    F & C & D --> U[React interface]
-    F --> E[export.js<br>Playwright, bug report]
+    S --> D[api.js<br>JSON and contract drift]
+    F --> W[waste.js, health.js<br>waste and score]
+    S <--> I[(IndexedDB<br>masked, latest 5,000)]
+    W & C & D --> U[React interface]
+    F --> E[export.js, share.js, schema.js<br>Playwright, HTML, HAR, OpenAPI]
   end
   H -- stack traces --> R
 ```
 
-- **Manifest V3, React 19, Vite.** No server, no analytics, and React is the only runtime dependency.
-- **Private by design.** Recordings stay in memory, and secrets are hidden before they are stored.
-- **Tested in a real Chrome**, against its own labs and a React + Spring Boot app, with 3,000 requests for speed.
+- **Manifest V3, React 19, Vite.** No server and no analytics. Runtime dependencies are React and, only for the optional
+  explanations, Anthropic's SDK.
+- **Private by design.** Recordings stay on your computer, and secrets are hidden before they are saved.
+- **Tested in a real Chrome**, against its own labs and a React + Spring Boot app, with 5,000 requests for speed.
 
 - [Test it with your own app](docs/TEST-YOUR-APP.md), including Spring Boot
 - [Install and publish](docs/PUBLISHING.md)
@@ -62,7 +69,8 @@ Run `npm run demo` and open http://localhost:4173 for a page to try it on. http:
 a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe. http://localhost:4173/data
 has JSON that changes between calls, http://localhost:4173/traffic makes a mix of fast, slow and failing requests, and
 http://localhost:4173/actions has forms, crashes and chained requests. Start with http://localhost:4173/shop: it has a needless
-wait, and a "new version" switch for comparing two recordings.
+wait, and a "new version" switch for comparing two recordings. Then try http://localhost:4173/waste: every kind of waste, an API
+that changes at the press of a button, GraphQL and a WebSocket.
 
 ## What it shows
 
@@ -71,22 +79,30 @@ wait, and a "new version" switch for comparing two recordings.
   changed. **Explain** tells it step by step, including page errors, blocked forms and address changes.
 - **Flow:** inside an action, its requests as a tree. A solid line means a value was passed on, a dashed line only means
   "sent right after", and the thick chain decided how long the user waited.
-- **What could be better:** needless waits, one call per list item, repeated requests and answers that never change.
+- **What could be better:** needless waits, N+1 calls (5 or more to one route from one action), duplicates within a
+  second, and steady polling whose answer never changes.
 - **Compared with your last recording:** what the same actions do differently after **Record again**.
-- **Copy as test, Copy report:** a Playwright test, or a bug report in Markdown.
-- **Requests:** URL, method, status, duration and cause, filtered by text, method, status or speed. The chart follows the
-  filter. Select a request for its query, headers, bodies, size and timing.
+- **Take it with you:** a Playwright test, or one action as Markdown, a web page or a HAR file. Hidden values stay hidden.
+- **Requests:** URL, method, status, duration and cause, filtered by text, method, status, speed or domain. In a wide window a
+  request opens beside the list. Copy it as cURL, fetch or Postman, **edit and send it again**, or **mock or delay** its endpoint.
+- **Graphs:** requests and results over time, a waterfall, p50 and p95 per endpoint, and where the traffic goes. Click or drag
+  to select: the list and all graphs always show the same selection.
+- **API:** contract drift, every endpoint with a time limit you can set, WebSocket messages, and drafts of TypeScript types,
+  an OpenAPI document and a Postman collection.
 - **Compare:** inside a request, pick any earlier call to the same endpoint and see the added, deleted and modified fields
   of its response or payload.
-- **Dashboard:** a summary in words, average response time, requests over time, response times, results, failed requests,
+- **Dashboard:** a health score with the reason for every lost point, comparison with any saved recording, a summary in words, average response time, requests over time, response times, results, failed requests,
   slow APIs, the longest waits per user action, and response fields that appeared, vanished or changed type.
+
+Press **Ctrl+K** for all commands. Single keys: **1** to **5** for the tabs, **/** to filter, **P** to pause, **Esc** to go back.
+The toolbar button shows how many requests failed. The pin in the header chooses between staying on one tab and following you.
 
 ## How a request is linked to an action
 
 | Label | Meaning |
 |---|---|
 | Proven | The request's call stack leads back to the action, through `await`, timers and XHR callbacks. |
-| Likely | It started within a second of the action, but the stack does not confirm it. |
+| Likely | An estimate: it started within 2 seconds of the action, but the stack does not confirm it. Never used for repeating timers. |
 | Page load | It was sent while the page was loading. |
 | Background | No action leads to it, for example polling. |
 
@@ -120,7 +136,7 @@ second, or to the one whose response arrived just before. Form explanations use 
   running, or are event streams are left out.
 - An API is slow when its average reaches the limit you choose (1 s at first).
 - "Longest waits" runs from the action until its requests are done, and stops at the first pause of over 3 s.
-- It covers what the panel holds: the latest 1,500 requests since recording started or was cleared.
+- It covers what the panel holds: the latest 5,000 requests since recording started or was cleared.
 
 ## Limits
 
@@ -130,11 +146,15 @@ second, or to the one whose response arrived just before. Form explanations use 
   links are "Likely". React, React Query, React Router and Axios are tested and are followed.
 - Chrome shows a debugging bar while recording. That is required for reading responses and stacks.
 - Secrets are hidden by field name (password, token and similar). Hide more in Settings. See [PRIVACY.md](PRIVACY.md).
-- Recording slows the page a little. In the load test, a click that sends 20 requests took 40 to 70 ms longer.
+- Recording slows the page a little. In the load test, a click that sends 20 requests took 40 to 85 ms longer.
 - A tab is recorded by one panel at a time. Starting in a second panel stops the first.
 - Comparisons list at most 200 changes. Response bodies are kept up to about 60 million characters in total, then the
   oldest are dropped.
-- The recording lives in the panel's memory and is gone when the panel closes.
+- The latest 5,000 requests are saved over all recordings, about once a second. **Stop** saves everything; closing the panel
+  while recording can lose the last second. Bodies over 200,000 characters are not saved with them.
+- "Edit and send again" and "Mock or delay" work for fetch and XHR requests, while recording. A request from an iframe is sent
+  again from the main page.
+- Types and OpenAPI documents are drafts: they only know the traffic that was seen.
 
 ## Files
 
@@ -155,6 +175,6 @@ Keep `minify: false` in `vite.config.js`: tracing depends on function names.
 | Command | Checks |
 |---|---|
 | `npm test` | The logic |
-| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, flow, privacy, speed, popup and DevTools. Opens a window for a few seconds |
+| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, flow, saving and API features, privacy, speed, popup and DevTools. Opens a window for a few seconds |
 | `npm run test:fullstack` | A real React app with a real Spring Boot server. Needs Java 21, Maven, and ports 5173 and 8080 free |
 | `npm run package` | Builds and checks `release/pulseview-<version>.zip` |

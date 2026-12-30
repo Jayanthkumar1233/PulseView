@@ -13,6 +13,8 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => {
     const tabId = owners.get(port);
     owners.delete(port);
-    if (tabId !== undefined) chrome.debugger.detach({ tabId }).catch(() => {});
+    if (tabId === undefined) return;
+    chrome.debugger.detach({ tabId }).catch(() => {});
+    chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {}); // the tab may be gone
   });
 });

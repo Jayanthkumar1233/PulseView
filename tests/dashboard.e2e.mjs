@@ -22,7 +22,7 @@ try {
   panel.on('console', (m) => ['error', 'warn'].includes(m.type()) && errors.push(m.text()));
   await panel.setViewport({ width: 420, height: 800, deviceScaleFactor: 2 });
   await panel.goto(worker.url().replace('background.js', `panel.html?tab=${tabId}`));
-  await panel.waitForSelector('#start button:enabled');
+  await panel.waitForSelector('#start .primary:enabled');
   const press = async (label) => {
     await panel.evaluate((l) => [...document.querySelectorAll('button')].find((b) => b.textContent.includes(l)).click(), label);
     await wait(200);
@@ -31,6 +31,7 @@ try {
   const view = () => panel.$eval('#view', (v) => v.innerText);
   const onPage = async (id, pause = 500) => { await page.bringToFront(); await page.click(id); await wait(pause); await panel.bringToFront(); await wait(150); };
 
+  await page.reload(); // the first load after Chrome starts can be slower than anything measured here
   await press('Reload page and record'); await wait(1500);
   await press('Dashboard');
 

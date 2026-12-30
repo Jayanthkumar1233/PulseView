@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { keepKey } from '../core/ai.js';
+import { deleteEverything } from '../core/store.js';
 
 function Words({ id, title, hint, value, placeholder, onSave }) {
   const [text, setText] = useState(value);
@@ -19,13 +21,28 @@ const Check = ({ title, hint, checked, onChange }) => (
   </div>
 );
 
+function Saving({ settings, save }) {
+  const [note, setNote] = useState('');
+  const [asking, setAsking] = useState(false);
+  const wipe = async () => { setAsking(false); try { await deleteEverything(); setNote('Deleted.'); } catch (e) { setNote(`Could not delete: ${e.message}`); } };
+  return (
+    <>
+      <Check title="Save recordings on this computer" checked={settings.save} onChange={(v) => save({ save: v })}
+        hint="The latest 5,000 requests, already masked, in this browser profile. Private windows are never saved. Turning this off keeps what is already saved until you delete it." />
+      <p>{asking ? <><b>Delete every saved recording and known response shape?</b> <button className="btn small" onClick={wipe}>Yes, delete</button> <button className="btn small" onClick={() => setAsking(false)}>Cancel</button></>
+        : <button className="btn small" onClick={() => { setAsking(true); setNote(''); }}>Delete all saved recordings…</button>} <span className="dim" role="status">{note}</span></p>
+    </>
+  );
+}
+
 export function Settings({ settings, save, onClose }) {
   return (
     <main id="settings">
       <button className="btn" onClick={onClose}>Back</button>
       <h1>Settings</h1>
       <h2>Privacy</h2>
-      <p className="promise">Recordings stay in this panel’s memory. PulseView sends nothing anywhere, and closing the panel deletes them. Only these settings are saved, on this computer.</p>
+      <p className="promise">Recordings stay on this computer. PulseView sends nothing anywhere, unless you turn on explanations by Claude below and press Send. Passwords and tokens are hidden before anything is stored.</p>
+      <Saving settings={settings} save={save} />
       <Check title="Record request and response bodies" checked={settings.bodies} onChange={(bodies) => save({ bodies })}
         hint="Without bodies you still see addresses, methods, status, timing and causes, but not what changed." />
       <Check title="Hide email addresses and card numbers" checked={settings.personal} onChange={(personal) => save({ personal })}
@@ -35,6 +52,12 @@ export function Settings({ settings, save, onClose }) {
       <Words id="sites" title="Sites never to record" value={settings.blockedSites} placeholder="bank.example, mail.example" onSave={(blockedSites) => save({ blockedSites })}
         hint="Includes their subdomains." />
       <p className="dim">Privacy changes apply to requests made from now on. Use Clear to remove what is already recorded.</p>
+      <h2>Recording</h2>
+      <Check title="Follow the tab I am on" checked={settings.follow} onChange={(follow) => save({ follow })}
+        hint="In the side panel, recording moves along when you change tabs. Off means it stays pinned to one tab. Sites you excluded are skipped." />
+      <h2>Explanations by Claude</h2>
+      <Check title="Offer to ask Claude why a request failed" checked={settings.ai} onChange={(ai) => { save({ ai }); if (!ai) keepKey(''); }}
+        hint="This sends data off this computer, to Anthropic. It is off by default. When on, a failed request gets a button that shows the exact masked text first and sends it only when you press Send. It needs your own Anthropic API key, and Anthropic keeps the data for up to 30 days." />
       <h2>Appearance</h2>
       <div className="setting" role="radiogroup" aria-label="Theme">
         {[['auto', 'Same as the system'], ['light', 'Light'], ['dark', 'Dark']].map(([id, name]) => (
