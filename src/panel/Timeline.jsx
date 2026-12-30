@@ -3,11 +3,20 @@ import { actionTitle, endpointName, findings, ms, plural, summary } from '../cor
 import { statusOf } from '../core/filter.js';
 import { quietReason } from '../core/narrate.js';
 import { KINDS, filterSteps, pauseText, withPauses } from '../core/timeline.js';
-import { ChangeList, Duration, MethodKey, clock } from './bits.jsx';
+import { Icon } from './Icon.jsx';
+import { ChangeList, Duration, Method, clock } from './bits.jsx';
+
+const PAGE = 40; // steps drawn at first: every update redraws them, so this keeps long recordings quick
 
 export function Timeline({ steps, background, strayErrors, dropped, focusId, options, setOptions, onSelect, onAction }) {
   const { kind, newestFirst } = options;
-  const shown = withPauses(filterSteps(steps, kind).toReversed()); // oldest first
+  const [limit, setLimit] = useState(PAGE);
+  const matching = filterSteps(steps, kind);
+  // An action opened from the chart or dashboard is shown even if it is older than that.
+  const visible = Math.max(limit, matching.findIndex((s) => s.action.id === focusId) + 1);
+  const shown = withPauses(matching.slice(0, visible).toReversed()); // oldest first
+  const older = matching.length > shown.length
+    && <p className="empty" key="older"><button className="more" onClick={() => setLimit(visible + PAGE)}>Show {Math.min(PAGE, matching.length - shown.length)} older</button></p>;
   if (newestFirst) shown.reverse();
   const rest = !kind && (background.length > 0 || strayErrors.length > 0)
     && <Background key="background" requests={background} errors={strayErrors} onSelect={onSelect} />;
@@ -22,16 +31,18 @@ export function Timeline({ steps, background, strayErrors, dropped, focusId, opt
         <select aria-label="Order" value={newestFirst ? 'new' : 'old'} onChange={(e) => setOptions({ ...options, newestFirst: e.target.value === 'new' })}>
           <option value="new">Newest first</option><option value="old">Oldest first</option>
         </select>
-        <span className="dim num">{kind ? `${shown.length} of ${steps.length}` : plural(steps.length, 'action')}</span>
+        <span className="dim num">{kind ? `${matching.length} of ${steps.length}` : plural(steps.length, 'entry', 'entries')}</span>
       </div>
-      {empty && <p className="empty">Nothing yet. Click something on the page, and what it triggers will appear here.</p>}
+      {empty && <div className="empty waiting"><i /><i /><i /><p>Nothing yet. Click something on the page, and what it triggers will appear here.</p></div>}
       {!empty && !shown.length && kind && <p className="empty">No activity of this kind yet.</p>}
       {!newestFirst && rest}
+      {!newestFirst && older}
       {shown.map((s) => [
         !newestFirst && pause(s),
         <Step key={s.action.id} step={s} focused={focusId === s.action.id} onSelect={onSelect} onAction={onAction} />,
         newestFirst && pause(s),
       ])}
+      {newestFirst && older}
       {newestFirst && rest}
       {dropped > 0 && <p className="empty">The oldest {plural(dropped, 'request')} were dropped to save memory.</p>}
     </>
@@ -44,6 +55,8 @@ export function trustText(action, requests) {
   return proven === requests.length ? 'proven' : proven ? `${proven} of ${requests.length} proven` : 'likely, by timing';
 }
 
+const Mark = ({ kind, bad }) => <span className={`mark ${bad ? 'bad' : ''}`}><Icon kind={kind} /></span>;
+
 function Step({ step, focused, onSelect, onAction }) {
   const { action, requests, errors, routes } = step;
   const ref = useRef(null);
@@ -51,7 +64,7 @@ function Step({ step, focused, onSelect, onAction }) {
   if (!requests.length) {
     return (
       <article className="step none" ref={ref}>
-        <span className="n" />
+        <Mark kind={action.kind} bad={errors.length > 0 || !!action.invalid?.length} />
         <div className="head"><h2><button onClick={() => onAction(action)}>{actionTitle(action)}: <span className={errors.length || (action.invalid?.length && !action.form) ? 'bad' : ''}>{quietReason(step)}</span></button></h2><span className="num">{clock(action.at)}</span></div>
       </article>
     );
@@ -59,9 +72,10 @@ function Step({ step, focused, onSelect, onAction }) {
   const trust = trustText(action, requests);
   return (
     <article className={`step ${focused ? 'flash' : ''}`} ref={ref}>
-      <span className="n">{action.number}</span>
+      <Mark kind={action.kind} bad={errors.length > 0 || requests.some((r) => r.state === 'failed')} />
       <div>
-        <div className="head"><h2><button onClick={() => onAction(action)}>{actionTitle(action)}</button></h2><span className="num dim">{clock(action.at)}</span></div>
+        <div className="head"><h2><button onClick={() => onAction(action)}>{actionTitle(action)}</button></h2>
+          <span className="num dim">{action.number && <b title="Number on the chart">{action.number}</b>} {clock(action.at)}</span></div>
         <p className="say">{summary(requests)}{routes.length > 0 && ` Went to ${routes.at(-1).path}.`}{trust && <span className="dim"> Link: {trust}.</span>}{' '}
           <button className="more" onClick={() => onAction(action)}>Explain</button></p>
         {errors.slice(0, 3).map((e, i) => (
@@ -93,7 +107,7 @@ export function Waterfall({ action, requests, onSelect }) {
     <div className="fall">
       {shown.map((r) => (
         <button key={r.id} title={`${r.method} ${r.url}\nStarted ${ms(r.at - from)} after the action`} onClick={() => onSelect(r)}>
-          <span className="path"><MethodKey method={r.method} />{r.method} {endpointName(r)}</span>
+          <span className="path"><Method method={r.method} /> {endpointName(r)}</span>
           <span className="track">
             <i className={`${r.method.toLowerCase()} ${r.state === 'pending' ? 'pending' : ''}`}
               style={{ left: `${Math.min(97, ((r.at - from) / span) * 100)}%`, width: `${((r.duration ?? span * 0.05) / span) * 100}%` }} />
@@ -110,7 +124,7 @@ function Background({ requests, errors, onSelect }) {
   const groups = Map.groupBy(requests, (r) => r.endpoint.key);
   return (
     <article className="step">
-      <span className="n" />
+      <Mark kind="background" bad={errors.length > 0} />
       <div>
         <h2>Background</h2>
         {requests.length > 0 && <p className="say">{plural(requests.length, 'request')} with no user action behind {requests.length === 1 ? 'it' : 'them'}.</p>}
@@ -121,7 +135,7 @@ function Background({ requests, errors, onSelect }) {
             const gap = list.length > 2 ? (last.at - list[0].at) / (list.length - 1) : null;
             return (
               <button key={key} onClick={() => onSelect(last)}>
-                <span className="path"><MethodKey method={last.method} />{last.method} {endpointName(last)}</span>
+                <span className="path"><Method method={last.method} /> {endpointName(last)}</span>
                 <span className="num dim">{plural(list.length, 'time')}{gap && `, about every ${ms(gap)}`}</span>
               </button>
             );

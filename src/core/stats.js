@@ -1,5 +1,6 @@
 /** Numbers for the dashboard. Pure functions. */
 import { endpointName, ms, plural } from './explain.js';
+import { failureText } from './failure.js';
 import { METHODS, outcomeOf } from './filter.js';
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -64,17 +65,17 @@ const short = (n) => (n < 1000 ? `${n} ms` : `${n / 1000} s`);
 export const OUTCOMES = [['2', '2xx success'], ['3', '3xx redirect'], ['4', '4xx client error'], ['5', '5xx server error'], ['none', 'No complete response']];
 export const byOutcome = (requests) => OUTCOMES.map(([id, label]) => ({ id, label, count: requests.filter((r) => outcomeOf(r) === id).length }));
 
-/** Failures that share an endpoint and a reason, most frequent first. */
+/** Failures that share an endpoint and a kind, most frequent first, with the latest message. */
 export function failures(requests) {
   const groups = new Map();
   for (const r of requests) {
     if (r.state !== 'failed') continue;
-    const reason = r.error || `${r.status} ${r.statusText || ''}`.trim();
-    const key = `${r.endpoint.key}\n${reason}`;
-    if (!groups.has(key)) groups.set(key, { key, reason, requests: [] });
+    // Not by message: "No product 41" and "No product 42" are one problem.
+    const key = `${r.endpoint.key}\n${r.error || r.status}`;
+    if (!groups.has(key)) groups.set(key, { key, requests: [] });
     groups.get(key).requests.push(r);
   }
-  return [...groups.values()].map((g) => ({ ...g, last: g.requests.at(-1) }))
+  return [...groups.values()].map((g) => ({ ...g, last: g.requests.at(-1), reason: failureText(g.requests.at(-1)) }))
     .sort((a, b) => b.requests.length - a.requests.length || b.last.at - a.last.at);
 }
 

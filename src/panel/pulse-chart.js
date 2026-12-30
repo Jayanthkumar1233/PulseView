@@ -6,6 +6,8 @@ export const TICKS = [10, 100, 1000, 10000];
 export const tickText = (t) => (t < 1000 ? `${t} ms` : `${t / 1000} s`);
 
 const WINDOW = 60000;
+const FRAME = 66; // the chart moves about 8 pixels a second, so 15 frames a second look smooth
+const COLORS = ['--axis', '--grid', '--ink', '--ink-2', '--surface', '--critical', '--get', '--post', '--put'];
 const PAD = { left: 50, right: 14, top: 10, bottom: 24 };
 
 /**
@@ -33,7 +35,7 @@ export class Pulse {
       canvas.style.cursor = m ? 'pointer' : '';
       tip.hidden = !m;
       if (!m) return;
-      tip.textContent = m.text;
+      tip.textContent = m.text();
       const w = tip.offsetWidth;
       tip.style.left = `${Math.max(4, Math.min(canvas.clientWidth - w - 4, m.x - w / 2))}px`;
       tip.style.top = `${m.y > 60 ? m.y - tip.offsetHeight - 10 : m.y + 12}px`;
@@ -42,6 +44,7 @@ export class Pulse {
     canvas.addEventListener('click', (e) => { const m = hit(e); if (m) onPick(m); });
     this.resize = new ResizeObserver(() => this.draw());
     this.resize.observe(canvas);
+    this.still = matchMedia('(prefers-reduced-motion: reduce)');
     this.theme = matchMedia('(prefers-color-scheme: dark)');
     this.redraw = () => this.draw();
     this.theme.addEventListener('change', this.redraw);
@@ -49,23 +52,24 @@ export class Pulse {
 
   destroy() {
     this.running = false;
+    clearTimeout(this.timer);
     this.resize.disconnect();
     this.theme.removeEventListener('change', this.redraw);
   }
 
   set(data, running) {
     this.data = data;
-    if (running && !this.running) { this.running = true; this.loop(); }
-    else if (!running) { this.running = false; }
-    this.draw();
+    const started = running && !this.running;
+    this.running = running;
+    if (started) { clearTimeout(this.timer); this.loop(); }
+    else if (!running || this.still.matches) this.draw(); // otherwise the next frame shows it
   }
 
   loop() {
     if (!this.running) return;
     this.end = Date.now();
     this.draw();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => this.loop(), 1000);
-    else requestAnimationFrame(() => this.loop());
+    this.timer = setTimeout(() => requestAnimationFrame(() => this.loop()), this.still.matches ? 1000 : FRAME);
   }
 
   draw() {
@@ -76,7 +80,9 @@ export class Pulse {
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     }
     const css = getComputedStyle(canvas);
-    const color = (n) => css.getPropertyValue(n).trim();
+    // Looked up once per frame: reading a style for every dot is slow with many requests.
+    const colors = Object.fromEntries(COLORS.map((n) => [n, css.getPropertyValue(n).trim()]));
+    const color = (n) => colors[n];
     const c = canvas.getContext('2d');
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
@@ -107,7 +113,7 @@ export class Pulse {
       c.fillStyle = color('--ink');
       c.textAlign = 'center';
       c.fillText(action.number, px, base + 14);
-      this.marks.push({ x: px, y: base + 12, action, text: `${action.number}. ${title}\n${count}` });
+      this.marks.push({ x: px, y: base + 12, action, text: () => `${action.number}. ${title}\n${count}` });
     }
 
     const tops = []; // stems first, so no dot's halo cuts a neighbour's stem
@@ -136,7 +142,7 @@ export class Pulse {
         c.fillStyle = color(`--${r.method.toLowerCase()}`);
         if (r.state === 'pending') c.stroke(); else c.fill();
       }
-      this.marks.push({ x: px, y: py, request: r, text: `${r.method} ${r.endpoint.path}\n${r.status ?? (r.error || 'waiting')}, ${ms(r.duration)}` });
+      this.marks.push({ x: px, y: py, request: r, text: () => `${r.method} ${r.endpoint.path}\n${r.status ?? (r.error || 'waiting')}, ${ms(r.duration)}` });
     }
   }
 }

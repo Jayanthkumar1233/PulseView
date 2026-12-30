@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Recorder } from '../core/recorder.js';
+import { setPrivacy } from '../core/api.js';
+import { isBlocked, words } from '../shared/settings.js';
 import { Session } from '../core/session.js';
 
 /** Owns the recorder. Session data is mutable, so changes are announced by a throttled re-render. */
-export function useRecording() {
+export function useRecording(settings) {
+  const current = useRef(settings);
+  useEffect(() => {
+    current.current = settings;
+    if (settings) setPrivacy({ hiddenFields: words(settings.hiddenFields), hidePersonal: settings.personal });
+  }, [settings]);
   const [, bump] = useReducer((n) => n + 1, 0);
   const [state, setState] = useState({ session: null, tabId: null, recorder: null, message: '' });
   const live = useRef(null); // the running recorder
@@ -42,7 +49,7 @@ export function useRecording() {
         }[reason] || '';
         setState((s) => ({ ...s, recorder: null, message }));
       },
-    });
+    }, () => ({ bodies: current.current.bodies, blocked: (url) => isBlocked(url, current.current) }));
     live.current = recorder;
     setState({ session, tabId: tab.id, recorder, message: '' });
     claim(tab.id);

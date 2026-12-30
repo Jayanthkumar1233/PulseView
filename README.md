@@ -2,6 +2,12 @@
 
 A Chrome extension that shows which user action caused each API request, and what changed in the response.
 
+![PulseView showing a click, its requests and what changed](docs/images/timeline.png)
+
+- [Test it with your own app](docs/TEST-YOUR-APP.md), including Spring Boot
+- [Install and publish](docs/PUBLISHING.md)
+- [Privacy policy](PRIVACY.md)
+
 ## Set up
 
 1. `npm install`, then `npm run build`. This creates the `dist` folder.
@@ -68,9 +74,11 @@ second, or to the one whose response arrived just before. Form explanations use 
 
 - Only GET, POST and PUT are recorded. Change `METHODS` in `src/core/recorder.js` to add more.
 - Requests made by service workers are not recorded. Iframes and web workers are.
-- `MessageChannel` callbacks break the proof, so those links are "Likely".
+- Some ways of scheduling work, such as `IntersectionObserver` or messages from other windows, break the proof, so those
+  links are "Likely". React, React Query, React Router and Axios are tested and are followed.
 - Chrome shows a debugging bar while recording. That is required for reading responses and stacks.
-- Secrets are hidden by field name (password, token and similar). Other sensitive data is shown as sent.
+- Secrets are hidden by field name (password, token and similar). Hide more in Settings. See [PRIVACY.md](PRIVACY.md).
+- Recording slows the page a little. In the load test, a click that sends 20 requests took 40 to 70 ms longer.
 - A tab is recorded by one panel at a time. Starting in a second panel stops the first.
 - Comparisons list at most 200 changes. Response bodies are kept up to about 60 million characters in total, then the
   oldest are dropped.
@@ -92,5 +100,9 @@ Keep `minify: false` in `vite.config.js`: tracing depends on function names.
 
 ## Tests
 
-`npm test` checks the logic. `npm run e2e` builds the extension and drives the popup, side panel and DevTools panel in
-your installed Chrome. It opens a Chrome window for a few seconds.
+| Command | Checks |
+|---|---|
+| `npm test` | The logic |
+| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, privacy, speed, popup and DevTools. Opens a window for a few seconds |
+| `npm run test:fullstack` | A real React app with a real Spring Boot server. Needs Java 21, Maven, and ports 5173 and 8080 free |
+| `npm run package` | Builds and checks `release/pulseview-<version>.zip` |

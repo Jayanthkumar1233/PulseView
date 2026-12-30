@@ -109,6 +109,16 @@ chain.addEventListener('click', async () => {
   setTimeout(() => fetch('/api/products?q=after'), 400);
 });
 </script>`;
+// Twenty quick requests per click, for measuring speed.
+const LOAD = `<!doctype html><meta charset="utf-8"><title>Load lab</title><h1>Load lab</h1><button id="burst">Burst</button> <span id="done">0</span>
+<script>
+let n = 0, finished = 0;
+burst.onclick = async () => {
+  await Promise.all(Array.from({ length: 20 }, () => fetch('/api/tick/' + (n++ % 40) + '?n=' + n).then((r) => r.json())));
+  done.textContent = ++finished;
+};
+</script>`;
+const ROWS = Array.from({ length: 20 }, (_, id) => ({ id, name: 'Row ' + id, tags: ['a', 'b'], nested: { ok: true } }));
 const THANKS = '<!doctype html><meta charset="utf-8"><title>Thanks</title><h1>Thanks</h1>';
 
 export function createDemo() {
@@ -123,7 +133,7 @@ export function createDemo() {
       return [140, { ok: true }];
     },
     'PUT /api/cart': (b) => { cart.note = b.note; return [420, { ok: true }]; },
-    'GET /api/recommendations': () => [900, [{ id: 7, name: 'Filter papers' }]],
+    'GET /api/recommendations': () => [700, [{ id: 7, name: 'Filter papers' }]],
     'POST /api/coupon': () => [90, { error: 'Coupon expired' }, 422],
     'POST /api/login': () => [200, { user: 'demo', token: 'super-secret-token' }],
     'GET /api/products': () => [110, [{ id: 1, name: 'Coffee' }]],
@@ -138,7 +148,8 @@ export function createDemo() {
   return http.createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
-    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS };
+    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS, '/load': LOAD };
+    if (path.startsWith('/api/tick/')) { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ at: req.url, rows: ROWS })); return; }
     if (path === '/api/dropped') { req.socket.destroy(); return; }
     if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
     const raw = path === '/api/v1/profile' ? ['application/json', PROFILES[Math.min(reads++, 1)]] : RAW[path];

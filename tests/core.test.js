@@ -4,7 +4,9 @@ import { byDuration, byOutcome, endpoints, failures, headline, overTime, percent
 import { narrate, quietReason } from '../src/core/narrate.js';
 import { filterSteps, pauseText, withPauses } from '../src/core/timeline.js';
 import { groupRequests, resourceOf, writesBetween } from '../src/core/group.js';
-import { countChanges, stringify, diffShapes, diffValues, endpointOf, maskHeaders, maskUrl, parseBody, shapeOf } from '../src/core/api.js';
+import { bodyNote, failureHelp, failureText } from '../src/core/failure.js';
+import { isBlocked } from '../src/shared/settings.js';
+import { setPrivacy, countChanges, stringify, diffShapes, diffValues, endpointOf, maskHeaders, maskUrl, parseBody, shapeOf } from '../src/core/api.js';
 import { NO_FILTER, filterRequests } from '../src/core/filter.js';
 import { Session, readStack } from '../src/core/session.js';
 import { findings, summary } from '../src/core/explain.js';
@@ -212,12 +214,12 @@ test('distributions count every request once', () => {
 
 test('failures are grouped and slow endpoints ranked', () => {
   const list = sample();
-  assert.deepEqual(failures(list).map((f) => [f.reason, f.requests.length]), [['422', 2], ['net::ERR_FAILED', 1]]);
+  assert.deepEqual(failures(list).map((f) => [f.reason, f.requests.length]), [['422 Unprocessable Content', 2], ['net::ERR_FAILED', 1]]);
   const rows = endpoints(list, 1000);
   assert.equal(rows[0].endpoint.path, '/slow');
   assert.deepEqual(rows.map((r) => r.slow), [true, false, false, false]);
   assert.equal(rows.at(-1).average, null);
-  assert.match(headline(list, 1000), /^7 requests to 4 endpoints\. 3 failed, most often POST x\.test\/buy \(422\)\. The average response took 360 ms; the slowest endpoint is GET x\.test\/slow at 1\.50 s on average\.$/);
+  assert.match(headline(list, 1000), /^7 requests to 4 endpoints\. 3 failed, most often POST x\.test\/buy \(422 Unprocessable Content\)\. The average response took 360 ms; the slowest endpoint is GET x\.test\/slow at 1\.50 s on average\.$/);
 });
 
 test('waiting time ends when the action goes quiet', () => {
@@ -236,7 +238,7 @@ test('an action is explained in order, with what each request waited for', () =>
   const [step] = s.story().steps;
   assert.deepEqual(narrate(step).map((l) => l.text), [
     'The form “order” was submitted with 2 fields: Email and Size.', 'At once: PUT x.test/cart.',
-    'When PUT x.test/cart finished: GET x.test/cart and GET x.test/tips.', 'GET x.test/tips failed: 500.',
+    'When PUT x.test/cart finished: GET x.test/cart and GET x.test/tips.', 'GET x.test/tips failed: 500 Internal Server Error.',
     'The page’s code stopped with an error: TypeError: x (app.js:3)', 'The address changed to /done.',
     '540 ms after GET x.test/cart finished: GET x.test/late.', 'Everything it asked for had arrived.']);
 });
@@ -264,4 +266,37 @@ test('the timeline filters by kind and marks pauses', () => {
   assert.deepEqual([at('click'), at('form'), at('input'), at('load'), at('problem')], [[2000, 91000], [2000, 91000], [90000], [0], [91000]]);
   assert.deepEqual(withPauses(steps).map((s) => s.pause), [null, null, 88000, null]);
   assert.equal(pauseText(88000), '1 min 28 s');
+});
+
+test('failures are explained with the server’s own words', () => {
+  const r = (status, json, extra = {}) => ({ url: 'http://localhost:8080/a', method: 'POST', type: 'Fetch', state: 'failed', status, resBody: json && { json }, ...extra });
+  assert.equal(failureText(r(500, { status: 500, error: 'Internal Server Error', message: 'DB is down' })), '500 Internal Server Error: DB is down');
+  assert.equal(failureText(r(404, { error: 'Not Found', message: 'No message available' })), '404 Not Found');
+  assert.equal(failureText(r(400, { message: 'Validation failed', errors: [{ field: 'email', defaultMessage: 'must not be blank' }] })), '400 Bad Request: email: must not be blank');
+  assert.equal(failureText(r(400, { title: 'Bad Request', detail: 'Age is negative' })), '400 Bad Request: Age is negative');
+  assert.equal(failureText(r(400, { error: { message: 'nested' } })), '400 Bad Request: nested');
+  assert.equal(failureText(r(502, null)), '502 Bad Gateway');
+  const cors = r(null, null, { error: 'blocked by CORS (PreflightMissingAllowOriginHeader)' });
+  assert.equal(failureText(cors), 'blocked by CORS');
+  assert.match(failureHelp(cors, 'http://localhost:5173'), /preflight.*Allow http:\/\/localhost:5173/);
+  assert.match(failureHelp(r(null, null, { error: 'net::ERR_CONNECTION_REFUSED' })), /localhost:8080\. Is the server running/);
+  const bodies = [204, 304, 200].map((status) => bodyNote(r(status, null, { state: 'done' })));
+  assert.equal(new Set(bodies).size, 3);
+  assert.equal(bodyNote(cors), 'No response reached the page.');
+});
+
+test('privacy settings hide extra fields, emails and cards', () => {
+  const body = '{"phoneNumber":"555","note":"mail ada@x.com or 4111 1111 1111 1111","order":"1234567890123","n":4111111111111111}';
+  try {
+    setPrivacy({ hiddenFields: ['phone'], hidePersonal: true });
+    assert.deepEqual(parseBody(body).json, { phoneNumber: '[hidden]', note: 'mail [hidden] or [hidden]', order: '1234567890123', n: '[hidden]' });
+    assert.ok(!/ada/.test(maskUrl(O + '/users/ada@x.com?to=ada@x.com')));
+    assert.ok(!/ada/.test(maskHeaders({ 'X-User': 'ada@x.com' })['X-User']));
+  } finally { setPrivacy({}); }
+  assert.match(parseBody(body).json.note, /ada@x\.com/, 'off by default');
+});
+
+test('excluded sites include their subdomains only', () => {
+  const on = (url) => isBlocked(url, { blockedSites: 'bank.example, https://mail.test/inbox' });
+  assert.deepEqual(['https://bank.example/x', 'https://my.bank.example', 'http://mail.test:81/', 'https://notbank.example', 'chrome://version', 'x'].map(on), [true, true, true, false, false, false]);
 });

@@ -37,14 +37,14 @@ try {
   await onPage('#mix', 3600);
   const text = (await view()).replace(/\s+/g, ' ');
   // 1 page + 6 products + 2 recommendations + 3 coupons + 1 broken + 1 dropped
-  assert.match(text, /14 requests to 6 endpoints\. 5 failed, most often POST \/api\/coupon \(422 Unprocessable Entity\)/);
-  assert.match(text, /slowest endpoint is GET \/api\/recommendations at 9\d\d ms on average/);
+  assert.match(text, /14 requests to 6 endpoints\. 5 failed, most often POST \/api\/coupon \(422 Unprocessable Entity: Coupon expired\)/);
+  assert.match(text, /slowest endpoint is GET \/api\/recommendations at [78]\d\d ms on average/);
   assert.match(text, /GET 10 POST 3 PUT 1/);
   assert.match(text, /2xx success 9 3xx redirect 0 4xx client error 3 5xx server error 1 No complete response 1/);
-  assert.match(text, /POST \/api\/coupon: 422 Unprocessable Entity, 3 times \(last: Clicked “Make traffic”/);
-  assert.match(text, /GET \/api\/dropped: net::ERR/);
+  assert.match(text, /POST \/api\/coupon: 422 Unprocessable Entity: Coupon expired, 3 times \(last: Clicked “Make traffic”/);
+  assert.match(text, /GET \/api\/dropped: connection dropped/);
   assert.match(text, /No endpoint averages 1 s or more/);
-  assert.match(text, /Longest waits .*2 Clicked “Make traffic”, 13 requests [2-3]\.\d+ s/);
+  assert.match(text, /Longest waits .*2 Clicked “Make traffic”, 13 requests [1-3]\.\d+ s/);
 
   // The shown average must equal the average of the durations in the Requests table.
   const shown = await panel.$eval('.tiles div:nth-child(2) dd', (e) => e.innerText);

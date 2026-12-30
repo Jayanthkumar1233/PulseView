@@ -21,7 +21,9 @@ export function bytes(n) {
 }
 
 export const clock = (t) => new Date(t).toLocaleTimeString();
-export const Status = ({ r }) => <span className={r.state === 'failed' ? 'bad' : undefined}>{statusOf(r)}</span>;
+export const Status = ({ r }) => <span className={`status ${r.state === 'failed' ? 'fail' : r.state === 'done' && r.status < 300 ? 'ok' : ''}`}>{statusOf(r)}</span>;
+/** Colour plus the word, so the method never depends on colour alone. */
+export const Method = ({ method }) => <span className={`method ${method.toLowerCase()}`}>{method}</span>;
 export const MethodKey = ({ method }) => <i className={`key ${method.toLowerCase()}`} />;
 
 export function ChangeList({ values, limit }) {

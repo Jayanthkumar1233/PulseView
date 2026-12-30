@@ -3,7 +3,7 @@ import { actionTitle, contractText, endpointName, ms, plural } from '../core/exp
 import { METHODS, statusOf } from '../core/filter.js';
 import { byDuration, byOutcome, endpoints, failures, headline, overTime, percent, slowestActions, totals } from '../core/stats.js';
 import { TICKS, scale, tickText } from './pulse-chart.js';
-import { MethodKey, bytes, clock } from './bits.jsx';
+import { Method, bytes, clock } from './bits.jsx';
 
 const SLOW = [300, 500, 1000, 2000, 5000];
 const at = (d) => ({ left: `${scale(d) * 100}%` });
@@ -61,7 +61,7 @@ function OverTime({ requests }) {
   return (
     <section className="block">
       <div className="head"><h2>Requests per {slotName(step)}</h2><span className="dim num">{slot && describe(slot)}</span></div>
-      <div className="legend">{METHODS.map((m) => <span key={m}><MethodKey method={m} />{m} {requests.filter((r) => r.method === m).length}</span>)}</div>
+      <div className="legend">{METHODS.map((m) => <span key={m}><Method method={m} /> {requests.filter((r) => r.method === m).length}</span>)}</div>
       <div className="columns" style={{ maxWidth: slots.length * COLUMN + 30 }} onPointerLeave={() => setHover(null)}>
         <span className="top num dim">{max}</span>
         <div className="cols">
@@ -150,7 +150,7 @@ function Endpoints({ requests, slowMs, setSlowMs, onSelect }) {
         return (
           <div className="ep" key={row.key}>
             <div className="path">
-              <MethodKey method={row.endpoint.method} />{row.endpoint.method} {row.endpoint.host}{row.endpoint.path}
+              <Method method={row.endpoint.method} /> {row.endpoint.host}{row.endpoint.path}
               <div className="dim">{plural(row.calls.length, 'request')}{row.failed > 0 && `, ${row.failed} failed`}{row.timed.length > 1 && `, slowest ${ms(row.slowest)}`}</div>
             </div>
             <div className="plot">

@@ -1,5 +1,6 @@
 /** Plain-language descriptions, built only from recorded facts. */
 import { stringify } from './api.js';
+import { failureText } from './failure.js';
 
 export function ms(n) {
   if (n === null || n === undefined) return '…';
@@ -55,7 +56,7 @@ export function summary(requests) {
 export function findings(requests) {
   const out = [];
   for (const r of requests.filter((x) => x.state === 'failed')) {
-    out.push({ level: 'critical', request: r, text: `${r.method} ${endpointName(r)} failed: ${r.error || `${r.status} ${r.statusText || ''}`.trim()}` });
+    out.push({ level: 'critical', request: r, text: `${r.method} ${endpointName(r)} failed: ${failureText(r)}` });
   }
   for (const r of requests) {
     const n = r.changes?.contract.length;
@@ -82,6 +83,13 @@ export function valueText(v) {
   const s = typeof v === 'string' ? `"${v}"` : v !== null && typeof v === 'object'
     ? (Array.isArray(v) ? `[${plural(v.length, 'item')}]` : `{${plural(Object.keys(v).length, 'field')}}`) : String(v);
   return s.length > 40 ? s.slice(0, 39) + '…' : s;
+}
+
+const LIBRARY = /node_modules|\/\.vite\/deps\/|\/(react|react-dom|vue|angular|zone|jquery|axios|vendors?|polyfills)[\w.~-]*\.js/i;
+/** The page's own code, or everything if only libraries are known. */
+export function appFrames(frames) {
+  const own = frames.filter((f) => !LIBRARY.test(f.url));
+  return (own.length ? own : frames).slice(0, 8);
 }
 
 export const CONFIDENCE = {

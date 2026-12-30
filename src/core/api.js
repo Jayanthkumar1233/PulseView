@@ -4,6 +4,29 @@ export const HIDDEN = '[hidden]';
 const SECRET = /pass(word|wd|code)|secret|token|api[-_]?key|authorization|cookie|credential|session[-_]?id|card[-_]?number|cvv|cvc|\bssn\b|\botp\b/i;
 const MAX_CHANGES = 200;
 
+let extraFields = [], personal = false;
+/** User choices that apply on top of the built-in list. */
+export function setPrivacy({ hiddenFields = [], hidePersonal = false }) { extraFields = hiddenFields; personal = hidePersonal; }
+
+const isSecret = (name) => SECRET.test(name) || extraFields.some((w) => name.toLowerCase().includes(w));
+
+const EMAIL = /[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+/gi;
+const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
+/** The check digit rule of payment cards, so that ordinary long numbers are left alone. */
+function isCard(text) {
+  const digits = text.replace(/\D/g, '');
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return digits.length >= 13 && sum % 10 === 0;
+}
+/** Hides email addresses and card numbers in free text, if the user asked for it. */
+export const maskText = (text) => (personal && typeof text === 'string'
+  ? text.replace(EMAIL, HIDDEN).replace(CARD, (n) => (isCard(n) ? HIDDEN : n)) : text);
+
 const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{12,}|(?=.*\d)[\w-]{20,})$/i;
 
 export function template(url) {
@@ -15,29 +38,38 @@ export function endpointOf(method, url, body, pageOrigin) {
   const u = new URL(url);
   const op = body && typeof body === 'object' && typeof body.operationName === 'string' ? body.operationName : null;
   const path = template(url) + (op ? ` · ${op}` : '');
-  const host = u.origin === pageOrigin ? '' : u.host;
+  // The usual development setup, a page and an API on two ports of one machine, only needs the port.
+  const page = pageOrigin && pageOrigin !== 'null' ? new URL(pageOrigin) : null;
+  const host = u.origin === pageOrigin ? '' : page?.hostname === u.hostname && u.port ? `:${u.port}` : u.host;
   return { key: `${method} ${u.origin}${path}`, method, path, host };
 }
 
 export function maskUrl(url) {
   const u = new URL(url);
   let touched = false;
-  for (const k of [...u.searchParams.keys()]) if (SECRET.test(k)) { u.searchParams.set(k, 'hidden'); touched = true; }
+  for (const k of [...u.searchParams.keys()]) {
+    const v = u.searchParams.get(k);
+    if (isSecret(k)) { u.searchParams.set(k, 'hidden'); touched = true; }
+    else if (maskText(v) !== v) { u.searchParams.set(k, maskText(v)); touched = true; }
+  }
+  const path = maskText(u.pathname);
+  if (path !== u.pathname) { u.pathname = path; touched = true; }
   if (u.username || u.password) { u.username = ''; u.password = ''; touched = true; }
   return touched ? u.href : url;
 }
 
 export function maskHeaders(headers = {}) {
-  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, SECRET.test(k) ? HIDDEN : String(v)]));
+  return Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, isSecret(k) ? HIDDEN : maskText(String(v))]));
 }
 
 export function maskJson(value) {
   if (Array.isArray(value)) return value.map(maskJson);
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([k, v]) =>
-      [k, SECRET.test(k) && v !== null && typeof v !== 'object' ? HIDDEN : maskJson(v)]));
+      [k, isSecret(k) && v !== null && typeof v !== 'object' ? HIDDEN : maskJson(v)]));
   }
-  return value;
+  if (personal && typeof value === 'number' && value > 1e12) return isCard(String(value)) ? HIDDEN : value;
+  return maskText(value);
 }
 
 /** JSON.parse, except that integers too large for a JS number stay exact (as BigInt). */
@@ -85,7 +117,7 @@ export function parseBody(text, mime = '') {
   } catch (e) { problem = e.message; }
   const lines = declared || /^\s*[{[]/.test(text) ? parseLines(text) : null;
   if (lines) return { json: maskJson(lines), note: `${lines.length} JSON lines, shown as a list.` };
-  const safe = text.replace(/"([^"\\]*)"(\s*:\s*)"(?:[^"\\]|\\.)*"/g, (all, k, sep) => (SECRET.test(k) ? `"${k}"${sep}"${HIDDEN}"` : all));
+  const safe = maskText(text).replace(/"([^"\\]*)"(\s*:\s*)"(?:[^"\\]|\\.)*"/g, (all, k, sep) => (isSecret(k) ? `"${k}"${sep}"${HIDDEN}"` : all));
   return {
     text: safe.length > 20000 ? safe.slice(0, 20000) + '\n… cut at 20,000 characters' : safe,
     ...(declared && problem && { note: `Labelled as JSON, but it is not valid: ${problem}` }),

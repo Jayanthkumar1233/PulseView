@@ -3,6 +3,7 @@ import { diffShapes, diffValues, endpointOf, shapeOf, stringify } from './api.js
 
 const LIKELY_MS = 1000;
 const MAX_REQUESTS = 1500;
+const MAX_ACTIONS = 3000;
 const MAX_BODY_CHARS = 60_000_000; // all response bodies together
 const API_TYPES = new Set(['XHR', 'Fetch', 'EventSource']);
 
@@ -16,7 +17,7 @@ export function readStack(stack) {
       if (m) {
         id = m[1] + id;
         if (id.length === 8) { found ??= id; id = ''; }
-      } else if (!found && f.url && frames.length < 8) {
+      } else if (!found && f.url && frames.length < 60) {
         frames.push({ name: f.functionName || '(anonymous)', url: f.url, line: f.lineNumber + 1 });
       }
     }
@@ -67,6 +68,9 @@ export class Session {
     const known = this.actions.get(id);
     if (known) { Object.assign(known, { kind, label, last, ...more }); }
     else this.actions.set(id, { id, kind, label, at, last, number: null, ...more });
+    if (this.actions.size > MAX_ACTIONS) {
+      for (const a of this.actions.values()) if (a.number === null) { this.actions.delete(a.id); break; }
+    }
     // The request and the action travel separately and can arrive in either order.
     for (const r of [...this.requests.values()].slice(-50)) {
       if (r.confidence !== 'proven' && r.at >= at) this.attribute(r);

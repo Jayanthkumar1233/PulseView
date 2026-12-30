@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CONFIDENCE, actionTitle, plural } from '../core/explain.js';
 import { METHODS, NO_FILTER, SPEEDS, STATUSES, isFiltering } from '../core/filter.js';
 import { GROUPINGS, groupRequests } from '../core/group.js';
-import { Duration, MethodKey, Status, clock } from './bits.jsx';
+import { Duration, Method, Status, clock } from './bits.jsx';
 
 const LIMIT = 300;
 
@@ -48,7 +48,7 @@ function Row({ r, action, onSelect }) {
   const u = new URL(r.url);
   return (
     <tr className="go" onClick={() => onSelect(r)}>
-      <td><MethodKey method={r.method} />{r.method}</td>
+      <td><Method method={r.method} /></td>
       <td title={`${r.url}\n${clock(r.at)}`}><button>{r.endpoint.host + u.pathname + u.search}</button></td>
       <td className="num"><Status r={r} /></td>
       <td className="num"><Duration r={r} /></td>

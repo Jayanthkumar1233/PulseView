@@ -4,3 +4,4 @@ body { width: 320px; }
 .popup .btn { width: 100%; margin-top: 12px; padding: 8px 11px; text-align: center; }
 .popup .hint { margin-top: 12px; color: var(--ink-2); }
 .popup kbd { font: 12px var(--mono); color: var(--ink); }
+.popup .pitch { margin: -4px 0 12px; color: var(--ink-2); }

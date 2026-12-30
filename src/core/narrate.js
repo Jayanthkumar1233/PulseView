@@ -1,5 +1,6 @@
 /** Turns one timeline step into an ordered account of what happened. Facts only. */
 import { endpointName, ms, plural, valueText } from './explain.js';
+import { failureText } from './failure.js';
 import { settleTime } from './stats.js';
 
 const CLOSE = 50; // ms: near enough to say "when X finished" or "at once"
@@ -54,7 +55,7 @@ export function narrate({ action, requests, errors = [], routes = [] }) {
   }
   for (const r of requests) {
     const end = r.at + (r.duration ?? 0);
-    if (r.state === 'failed') add(end, `${name(r)} failed: ${r.error || `${r.status} ${r.statusText || ''}`.trim()}.`, 'bad', r);
+    if (r.state === 'failed') add(end, `${name(r)} failed: ${failureText(r).replace(/\.$/, '')}.`, 'bad', r);
     const changed = r.changes?.values;
     if (changed?.length) {
       const c = changed[0];

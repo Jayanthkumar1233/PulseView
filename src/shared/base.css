@@ -1,32 +1,47 @@
+/* Registered as colours, so the canvas chart can read the resolved value. */
+@property --surface { syntax: '<color>'; inherits: true; initial-value: white; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: black; }
+@property --ink-2 { syntax: '<color>'; inherits: true; initial-value: gray; }
+@property --grid { syntax: '<color>'; inherits: true; initial-value: gray; }
+@property --axis { syntax: '<color>'; inherits: true; initial-value: gray; }
+@property --get { syntax: '<color>'; inherits: true; initial-value: blue; }
+@property --post { syntax: '<color>'; inherits: true; initial-value: orange; }
+@property --put { syntax: '<color>'; inherits: true; initial-value: teal; }
+@property --critical { syntax: '<color>'; inherits: true; initial-value: red; }
 :root {
   color-scheme: light dark;
-  --surface: #fff; --raised: #f5f6f7; --ink: #191919; --ink-2: #666; --grid: #e7e7e7; --axis: #c2c2c2;
-  --get: #257de0; --post: #f47230; --put: #00b894;
-  --added: #0aac23; --critical: #dc3c3d; --critical-ink: #b3261e; --warning: #fbb315;
+  --surface: light-dark(#ffffff, #14181f);
+  --raised: light-dark(#f3f5f8, #1d232c);
+  --ink: light-dark(#151a21, #eceff4);
+  --ink-2: light-dark(#5c6673, #98a3b1);
+  --grid: light-dark(#e4e8ed, #2a323d);
+  --axis: light-dark(#bcc4ce, #4a5563);
+  --get: light-dark(#257de0, #338ced);
+  --post: light-dark(#f47230, #e76624);
+  --put: light-dark(#00b894, #00a888);
+  --added: #0aac23;
+  --critical: light-dark(#dc3c3d, #eb6263);
+  --critical-ink: light-dark(#b3261e, #ff8f8a);
+  --good-ink: light-dark(#006c10, #53c556);
+  --warning: #fbb315;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #191919; --raised: #242526; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #575757;
-    --get: #338ced; --post: #e76624; --put: #00a888;
-    --critical: #eb6263; --critical-ink: #ff8f8a;
-  }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--surface); color: var(--ink); font: 13px/1.45 system-ui, "Segoe UI", sans-serif; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
 :focus-visible { outline: 2px solid var(--get); outline-offset: 1px; border-radius: 3px; }
 h1, h2, h3, p, ul, ol, dl, dd, pre { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 .dim { color: var(--ink-2); }
-.btn { padding: 5px 11px; border: 1px solid var(--axis); border-radius: 6px; white-space: nowrap; }
+.logo { flex: none; border-radius: 4px; }
+.btn { padding: 5px 12px; border: 1px solid var(--axis); border-radius: 7px; white-space: nowrap; }
 .btn:hover { background: var(--raised); }
-.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-.btn.primary:hover { opacity: .88; }
-.btn:disabled { opacity: .45; cursor: default; }
-.tabcard { padding: 9px 11px; min-height: 56px; border-radius: 6px; background: var(--raised); }
-.tabtitle { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tabhost { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.primary { background: var(--get); border-color: var(--get); color: #fff; font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .45; cursor: default; filter: none; }
+.tabcard { padding: 10px 12px; min-height: 58px; border-radius: 8px; background: var(--raised); }
+.tabtitle, .tabhost { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabtitle { font-weight: 600; }
 .blocked { margin-top: 5px; color: var(--critical-ink); }

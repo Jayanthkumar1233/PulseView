@@ -79,7 +79,7 @@ export function pageHook(bindingName, late) {
     cur.sent = now;
     try {
       state.send(JSON.stringify({ t: 'action', id: cur.id, kind: cur.kind, label: cur.label, at: cur.wall, last: Date.now(),
-        where: cur.where, page: location.pathname.slice(0, 200), form: cur.form, invalid: cur.invalid }));
+        where: cur.where, page: location.pathname.slice(0, 200), host: location.hostname, form: cur.form, invalid: cur.invalid }));
     } catch { /* recording stopped */ }
   }
   function begin(kind, el, text) {
@@ -199,6 +199,75 @@ export function pageHook(bindingName, late) {
     if (wrappable(type, listener) && wrappers.has(listener)) remove.call(this, type, wrappers.get(listener), options);
     return remove.call(this, type, listener, options);
   };
+
+  // Chrome's stacks stop at queueMicrotask and MessageChannel, which React and others use to
+  // schedule work. console.createTask carries the stack across them.
+  const createTask = typeof console.createTask === 'function' ? console.createTask.bind(console) : null;
+  if (createTask) {
+    // The task whose stack explains the code running now, if it was started by one.
+    let carrier = null;
+    const runIn = (task, fn) => task.run(() => {
+      const outer = carrier;
+      carrier = task;
+      try { return fn(); } finally { carrier = outer; }
+    });
+    // React's development build runs components inside tasks of its own. A stack shows only the
+    // innermost task, so put ours back inside theirs, or the link to the action would be lost.
+    console.createTask = function (name) {
+      const theirs = createTask(name);
+      return { run: (fn) => { const ours = carrier || createTask('pulseview'); return theirs.run(() => runIn(ours, fn)); } };
+    };
+
+    const nativeQueue = window.queueMicrotask;
+    window.queueMicrotask = function queueMicrotask(fn) {
+      if (typeof fn !== 'function') return nativeQueue.call(window, fn);
+      const task = createTask('queueMicrotask');
+      return nativeQueue.call(window, () => { runIn(task, fn); });
+    };
+
+    const NativeChannel = window.MessageChannel;
+    const portProto = MessagePort.prototype;
+    const nativePost = portProto.postMessage;
+    const peers = new WeakMap(); // port -> the port that receives its messages
+    const inbox = new WeakMap(); // port -> tasks of messages on their way, oldest first
+    const delivered = new WeakMap(); // message event -> its task
+    window.MessageChannel = new Proxy(NativeChannel, {
+      construct(target, args, newTarget) {
+        const ch = Reflect.construct(target, args, newTarget);
+        peers.set(ch.port1, ch.port2); peers.set(ch.port2, ch.port1);
+        for (const port of [ch.port1, ch.port2]) {
+          inbox.set(port, []);
+          // Registered first, so it sees each message before the page does. It does not start the port.
+          add.call(port, 'message', (e) => { const task = inbox.get(port).shift(); if (task) delivered.set(e, task); });
+        }
+        return ch;
+      },
+    });
+    portProto.postMessage = function postMessage(...args) {
+      const box = inbox.get(peers.get(this));
+      const task = box && box.length < 1000 ? createTask('postMessage') : null;
+      const result = nativePost.apply(this, args); // may throw, and then nothing is on its way
+      if (box) box.push(task);
+      return result;
+    };
+    const onmessage = Object.getOwnPropertyDescriptor(portProto, 'onmessage');
+    const handlers = new WeakMap();
+    if (onmessage && onmessage.set) {
+      Object.defineProperty(portProto, 'onmessage', {
+        ...onmessage,
+        get() { const v = onmessage.get.call(this); return (v && handlers.get(v)) || v; },
+        set(fn) {
+          if (typeof fn !== 'function') { onmessage.set.call(this, fn); return; }
+          const w = function (e) {
+            const task = delivered.get(e);
+            return task ? runIn(task, () => fn.call(this, e)) : fn.call(this, e);
+          };
+          handlers.set(w, fn);
+          onmessage.set.call(this, w);
+        },
+      });
+    }
+  }
 
   /** Turns onclick="..." on the event's path into a traced handler, just before it runs. */
   function adoptInline(e) {

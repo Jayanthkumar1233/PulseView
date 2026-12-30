@@ -1,15 +1,18 @@
 /** Drives chrome.debugger for one tab and feeds a Session. */
 import { pageHook } from './hook.js';
+import { appFrames } from './explain.js';
 import { readStack } from './session.js';
-import { maskHeaders, maskUrl, parseBody } from './api.js';
+import { maskHeaders, maskText, maskUrl, parseBody } from './api.js';
 
 const METHODS = new Set(['GET', 'POST', 'PUT']);
 const MAX_BODY = 2_000_000;
+const BODIES_OFF = 'Not recorded. Recording bodies is turned off in Settings.';
 const BINDING = '__pulseviewSend';
 
 export class Recorder {
-  /** on: { change(), stop(reason) } */
-  constructor(tabId, session, on) {
+  /** on: { change(), stop(reason) }, options(): { bodies, blocked(url) }, read for every request */
+  constructor(tabId, session, on, options = () => ({ bodies: true, blocked: () => false })) {
+    this.options = options;
     this.target = { tabId };
     this.session = session;
     this.on = on;
@@ -43,6 +46,7 @@ export class Recorder {
       await this.send('Page.enable');
       const { frame } = (await this.send('Page.getFrameTree')).frameTree;
       this.mainFrame = frame.id;
+      this.pageUrl = frame.url;
       this.session.page = { actionId: null, origin: new URL(frame.url).origin, until: 0 };
       await this.instrument(this.target, true);
       if (reload) await this.send('Page.reload');
@@ -115,7 +119,8 @@ export class Recorder {
     const m = JSON.parse(payload); // from the page, so untrusted: check it
     if (m.t === 'hello') { if (m.top) this.traced = !!m.traced; }
     else if (m.t === 'action' && /^[0-9a-f]{8}$/.test(m.id) && Number.isFinite(m.at) && Number.isFinite(m.last)) {
-      const text = (v, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
+      if (this.options().blocked(`http://${m.host}`)) return;
+      const text = (v, max = 60) => (typeof v === 'string' ? maskText(v.slice(0, max)) : '');
       const names = (v) => (Array.isArray(v) ? v.slice(0, 12).map((x) => text(x)).filter(Boolean) : []);
       this.session.addAction({
         id: m.id, kind: text(m.kind), label: text(m.label), at: m.at, last: m.last, where: text(m.where, 120), page: text(m.page, 200),
@@ -129,12 +134,13 @@ export class Recorder {
   'Page.frameRequestedNavigation'({ frameId }) { if (frameId === this.mainFrame) this.pageNavigates = true; }
 
   'Runtime.exceptionThrown'({ timestamp, exceptionDetails: d }) {
-    if (timestamp < this.startedAt) return; // Chrome replays errors from before the recording
+    // Chrome replays errors from before the recording
+    if (timestamp < this.startedAt || this.options().blocked(this.pageUrl)) return;
     const { traceId, frames } = readStack(d.stackTrace);
-    const place = frames[0] || (d.url ? { url: d.url, line: d.lineNumber + 1 } : null);
+    const place = appFrames(frames)[0] || (d.url ? { url: d.url, line: d.lineNumber + 1 } : null);
     this.session.addError({
       at: timestamp, traceId,
-      message: String(d.exception?.description || d.exception?.value || d.text).split('\n')[0].slice(0, 200),
+      message: maskText(String(d.exception?.description || d.exception?.value || d.text).split('\n')[0].slice(0, 200)),
       where: place ? `${place.url.split(/[?#]/)[0].split('/').pop() || 'page'}:${place.line}` : '',
     });
     this.on.change();
@@ -142,6 +148,8 @@ export class Recorder {
 
   'Page.navigatedWithinDocument'({ frameId, url }) {
     if (frameId !== this.mainFrame) return;
+    this.pageUrl = url;
+    if (this.options().blocked(url)) return;
     const u = new URL(maskUrl(url));
     this.session.addRoute({ at: Date.now(), path: u.pathname + u.search + u.hash });
     this.on.change();
@@ -156,10 +164,13 @@ export class Recorder {
       this.close(e.requestId, e.timestamp);
     }
     const { request } = e;
+    const mainDocument = e.type === 'Document' && e.frameId === this.mainFrame;
+    if (mainDocument) this.pageUrl = request.url;
     if (!METHODS.has(request.method) || !/^https?:/.test(request.url)) return;
+    const { bodies, blocked } = this.options();
+    if (blocked(request.url) || blocked(e.documentURL) || blocked(this.pageUrl)) return;
     const type = Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] || '';
     const { traceId, frames } = readStack(e.initiator?.stack);
-    const mainDocument = e.type === 'Document' && e.frameId === this.mainFrame;
     const byBrowser = mainDocument && !this.pageNavigates && !e.redirectResponse;
     if (mainDocument) this.pageNavigates = false;
     const r = this.session.addRequest({
@@ -172,11 +183,12 @@ export class Recorder {
       started: e.timestamp,
       status: null, duration: null,
       reqHeaders: maskHeaders(request.headers),
-      reqBody: parseBody(request.postData, type),
+      reqBody: bodies ? parseBody(request.postData, type) : null,
+      reqBodyNote: !bodies && request.hasPostData ? BODIES_OFF : null,
       traceId, frames,
     });
     this.live.set(e.requestId, r);
-    if (request.hasPostData && !request.postData) this.loadRequestBody(r, e.requestId, type, source);
+    if (bodies && request.hasPostData && !request.postData) this.loadRequestBody(r, e.requestId, type, source);
     this.on.change();
   }
 
@@ -240,6 +252,7 @@ export class Recorder {
     if (!r) return;
     r.size = encodedDataLength;
     if (!/^(XHR|Fetch)$/.test(r.type)) { r.resBodyNote = 'Response bodies are recorded for fetch and XHR requests only.'; return; }
+    if (!this.options().bodies) { r.resBodyNote = BODIES_OFF; return; }
     if (!/json|text|xml|javascript/i.test(r.mime || '')) { r.resBodyNote = `Not shown (${r.mime || 'unknown type'}).`; return; }
     if (encodedDataLength > MAX_BODY) { r.resBodyNote = 'Larger than 2 MB, not recorded.'; return; }
     try {
