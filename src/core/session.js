@@ -1,0 +1,160 @@
+/** The recording: actions, requests, who caused what, and what changed. No browser APIs. */
+import { diffShapes, diffValues, endpointOf, shapeOf } from './api.js';
+
+const LIKELY_MS = 1000;
+const MAX_REQUESTS = 1500;
+const API_TYPES = new Set(['XHR', 'Fetch', 'EventSource']);
+
+/** Reads the action id spelled by the hook's nested frames, plus the app's own frames. */
+export function readStack(stack) {
+  let id = '', found = null;
+  const frames = [];
+  for (let s = stack; s; s = s.parent) {
+    for (const f of s.callFrames) {
+      const m = /(?:^|\.)__pv_([0-9a-f])$/.exec(f.functionName);
+      if (m) {
+        id = m[1] + id;
+        if (id.length === 8) { found ??= id; id = ''; }
+      } else if (!found && f.url && frames.length < 8) {
+        frames.push({ name: f.functionName || '(anonymous)', url: f.url, line: f.lineNumber + 1 });
+      }
+    }
+  }
+  return { traceId: found, frames };
+}
+
+export class Session {
+  constructor() {
+    this.id = crypto.randomUUID();
+    this.actions = new Map();
+    this.requests = new Map();
+    this.endpoints = new Map();
+    this.contractChanges = [];
+    this.page = null; // {actionId, origin, until}
+    this.nextNumber = 1;
+    this.dropped = 0;
+  }
+
+  /** Empties the lists but keeps the last responses, so changes are still found afterwards. */
+  clear() {
+    this.actions.clear();
+    this.requests.clear();
+    this.contractChanges = [];
+    this.nextNumber = 1;
+    this.dropped = 0;
+    for (const ep of this.endpoints.values()) ep.calls = [];
+    if (this.page) this.page.actionId = null;
+  }
+
+  addAction({ id, kind, label, at, last }) {
+    const known = this.actions.get(id);
+    if (known) { Object.assign(known, { kind, label, last }); }
+    else this.actions.set(id, { id, kind, label, at, last, number: null });
+    // The request and the action travel separately and can arrive in either order.
+    for (const r of [...this.requests.values()].slice(-50)) {
+      if (r.confidence !== 'proven' && r.at >= at) this.attribute(r);
+    }
+  }
+
+  addRequest(r) {
+    r.state = 'pending';
+    r.changes = null;
+    if (r.mainDocument) this.page = { actionId: null, origin: new URL(r.url).origin, until: Infinity };
+    r.isApi = API_TYPES.has(r.type) || !!r.mainDocument;
+    r.endpoint = endpointOf(r.method, r.url, r.reqBody?.json, this.page?.origin);
+    this.requests.set(r.id, r);
+    let ep = this.endpoints.get(r.endpoint.key);
+    if (!ep) this.endpoints.set(r.endpoint.key, (ep = { ...r.endpoint, calls: [], shape: null, last: new Map() }));
+    ep.calls.push(r);
+    this.attribute(r);
+    if (this.requests.size > MAX_REQUESTS) this.dropOldest();
+    return r;
+  }
+
+  dropOldest() {
+    const [id, r] = this.requests.entries().next().value;
+    this.requests.delete(id);
+    const ep = this.endpoints.get(r.endpoint.key);
+    ep.calls = ep.calls.filter((c) => c !== r);
+    if (!ep.calls.length) this.endpoints.delete(ep.key);
+    this.dropped++;
+  }
+
+  attribute(r) {
+    const set = (action, confidence) => {
+      r.actionId = action ? action.id : null;
+      r.confidence = confidence;
+      if (action && r.isApi && action.number === null) action.number = this.nextNumber++;
+      if (r.mainDocument && this.page) this.page.actionId = r.actionId;
+    };
+    if (r.traceId && this.actions.has(r.traceId)) return set(this.actions.get(r.traceId), 'proven');
+
+    let near = null;
+    for (const a of this.actions.values()) {
+      if (a.kind === 'load' || a.kind === 'press' || a.at > r.at) continue;
+      if (r.at - Math.min(a.last, r.at) <= LIKELY_MS && (!near || a.at > near.at)) near = a;
+    }
+    // Something that keeps firing by itself is not caused by the click it happens to follow.
+    const alone = this.endpoints.get(r.endpoint.key).calls.filter((c) => c !== r && c.at < r.at && c.confidence === 'background').length;
+    if (near && alone < 2 && !r.byBrowser) return set(near, 'likely');
+
+    if (r.mainDocument) {
+      const id = `load-${r.id}`;
+      if (!this.actions.has(id)) this.actions.set(id, { id, kind: 'load', label: r.endpoint.path, at: r.at, last: r.at, number: null });
+      return set(this.actions.get(id), 'load');
+    }
+    const page = this.page && this.actions.get(this.page.actionId);
+    if (page && r.at <= this.page.until && alone < 2) return set(page, 'load');
+    return set(null, 'background');
+  }
+
+  pageLoaded(at) { if (this.page && this.page.until === Infinity) this.page.until = at + LIKELY_MS; }
+
+  finish(r, fields) {
+    Object.assign(r, fields);
+    r.state = r.error || r.status >= 400 ? 'failed' : 'done';
+  }
+
+  /** Compare with the previous response of the same endpoint. */
+  setResponse(r, body) {
+    r.resBody = body;
+    if (!body || !('json' in body) || !(r.status >= 200 && r.status < 300)) return;
+    const ep = this.endpoints.get(r.endpoint.key);
+    if (!ep) return;
+    const shape = shapeOf(body.json);
+    const previous = r.method === 'GET' ? ep.last.get(r.url) : null;
+    r.changes = {
+      since: previous ? previous.at : null,
+      values: previous ? diffValues(previous.json, body.json) : [],
+      contract: ep.shape ? diffShapes(ep.shape, shape) : [],
+    };
+    for (const c of r.changes.contract) this.contractChanges.push({ ...c, request: r });
+    ep.shape = shape;
+    if (r.method === 'GET') {
+      ep.last.delete(r.url);
+      ep.last.set(r.url, { at: r.at, json: body.json });
+      if (ep.last.size > 20) ep.last.delete(ep.last.keys().next().value);
+    }
+  }
+
+  list({ assets = false } = {}) {
+    return [...this.requests.values()].filter((r) => assets || r.isApi);
+  }
+
+  /** Actions with their requests, newest first, and the leftover background requests. */
+  story(opts) {
+    const groups = new Map();
+    const background = [];
+    for (const r of this.list(opts)) {
+      if (!r.actionId) { background.push(r); continue; }
+      if (!groups.has(r.actionId)) groups.set(r.actionId, []);
+      groups.get(r.actionId).push(r);
+    }
+    const quiet = new Set(['click', 'submit', 'key']);
+    const steps = [...this.actions.values()]
+      .filter((a) => groups.has(a.id) || quiet.has(a.kind))
+      .map((action) => ({ action, requests: (groups.get(action.id) || []).sort((a, b) => a.at - b.at) }))
+      .sort((a, b) => b.action.at - a.action.at);
+    return { steps, background };
+  }
+}

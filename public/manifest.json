@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "PulseView",
+  "version": "0.3.0",
+  "description": "See which user action caused each API request, and what changed in the response.",
+  "minimum_chrome_version": "125",
+  "permissions": ["debugger", "sidePanel", "tabs"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "devtools_page": "devtools.html",
+  "side_panel": { "default_path": "panel.html" },
+  "action": {
+    "default_title": "PulseView",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

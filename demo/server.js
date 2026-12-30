@@ -1,0 +1,101 @@
+// A tiny shop to try PulseView on: node demo/server.js, then open http://localhost:4173
+import http from 'node:http';
+import { pathToFileURL } from 'node:url';
+
+const PAGE = `<!doctype html><meta charset="utf-8"><title>Demo shop</title>
+<style>body{font:16px system-ui;max-width:560px;margin:40px auto}button,input{font:inherit;padding:8px 12px;margin:4px 4px 4px 0}pre{background:#8882;padding:12px}</style>
+<h1>Demo shop</h1>
+<p><button id="add">Add coffee</button><button id="save">Save cart</button><button id="coupon">Apply coupon</button><button id="late">Slow refresh</button><button id="idle">Do nothing</button></p>
+<form id="login"><input name="user" placeholder="Email"><input name="password" type="password" placeholder="Password"><button>Sign in</button></form>
+<input id="search" placeholder="Search products">
+<pre id="out"></pre>
+<script type="module">
+const api = async (method, url, body) => {
+  const r = await fetch(url, { method, headers: body && { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  return r.json();
+};
+const cart = async () => { out.textContent = JSON.stringify(await api('GET', '/api/cart'), null, 2); };
+add.onclick = async function addCoffee() { await api('POST', '/api/cart/items', { sku: 'coffee', qty: 1 }); await cart(); };
+save.addEventListener('click', async function saveCart() { await api('PUT', '/api/cart', { note: 'gift' }); await Promise.all([cart(), api('GET', '/api/recommendations'), api('GET', '/api/recommendations')]); });
+coupon.addEventListener('click', async () => { await api('POST', '/api/coupon', { code: 'SPRING' }); });
+late.addEventListener('click', () => setTimeout(cart, 2500));
+login.addEventListener('submit', async (e) => { e.preventDefault(); await api('POST', '/api/login', Object.fromEntries(new FormData(login))); });
+let timer; search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => api('GET', '/api/products?q=' + search.value), 300); });
+setInterval(() => api('GET', '/api/notifications'), 1500);
+cart();
+</script>`;
+
+const STRICT = `<!doctype html><meta charset="utf-8"><title>Strict page</title>
+<button id="prop">Prop</button><button id="removed">Removed</button><a id="link" href="/">Go to shop</a>
+<script nonce="demo">
+const prop = document.getElementById('prop'), gone = () => fetch('/api/cart');
+prop.onclick = async () => { await fetch('/api/cart'); };
+removed.addEventListener('click', gone); removed.removeEventListener('click', gone);
+</script>`;
+
+// Unusual requests, for testing capture. The iframe is cross-origin: localhost and 127.0.0.1 are different sites.
+const LAB = `<!doctype html><meta charset="utf-8"><title>Capture lab</title><h1>Capture lab</h1>
+<button id="slow">Slow</button><button id="big">Big upload</button><button id="broken">Server error</button>
+<button id="hop">Redirect</button><button id="work">Worker</button><button id="query">Query</button>
+<p><iframe id="frame" width="400" height="80"></iframe></p>
+<script>
+frame.src = location.href.replace(location.hostname, location.hostname === 'localhost' ? '127.0.0.1' : 'localhost').replace('/lab', '/frame');
+const json = { 'content-type': 'application/json' };
+const worker = new Worker('/worker.js');
+slow.onclick = () => fetch('/api/slow');
+big.onclick = () => fetch('/api/upload', { method: 'POST', headers: json, body: JSON.stringify({ marker: 'big-body', fill: 'x'.repeat(400000) }) });
+broken.onclick = () => fetch('/api/broken', { method: 'PUT', headers: json, body: '{"a":1}' });
+hop.onclick = () => fetch('/api/old');
+work.onclick = () => worker.postMessage(1);
+query.onclick = () => fetch('/api/products?q=tea&page=2');
+</script>`;
+const FRAME = `<!doctype html><meta charset="utf-8"><title>Widget</title><button id="pay">Pay in iframe</button>
+<script>pay.onclick = async () => { await fetch('/api/pay', { method: 'POST', body: '{"amount":5}' }); };</script>`;
+
+export function createDemo() {
+  const cart = { total: 0, items: [] };
+  const routes = {
+    'GET /api/cart': () => [60, cart],
+    'POST /api/cart/items': () => {
+      const item = cart.items[0];
+      if (item) item.qty++; else cart.items.push({ id: 1, sku: 'coffee', qty: 1 });
+      cart.total += 12;
+      return [140, { ok: true }];
+    },
+    'PUT /api/cart': (b) => { cart.note = b.note; return [420, { ok: true }]; },
+    'GET /api/recommendations': () => [900, [{ id: 7, name: 'Filter papers' }]],
+    'POST /api/coupon': () => [90, { error: 'Coupon expired' }, 422],
+    'POST /api/login': () => [200, { user: 'demo', token: 'super-secret-token' }],
+    'GET /api/products': () => [110, [{ id: 1, name: 'Coffee' }]],
+    'GET /api/slow': () => [2500, { ok: true }],
+    'POST /api/upload': (b) => [50, { received: b.fill.length }],
+    'PUT /api/broken': () => [40, { error: 'Something broke' }, 500],
+    'GET /api/from-worker': () => [40, { ok: true }],
+    'POST /api/pay': () => [120, { paid: 5 }],
+    'GET /api/notifications': () => [25, { unread: 0 }],
+  };
+  return http.createServer(async (req, res) => {
+    const path = req.url.split('?')[0];
+    if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
+    const pages = { '/lab': LAB, '/frame': FRAME };
+    if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
+    if (path === '/worker.js') { res.setHeader('content-type', 'text/javascript'); res.end("onmessage = () => fetch('/api/from-worker');"); return; }
+    if (path === '/api/old') { res.writeHead(302, { location: '/api/products' }).end(); return; }
+    if (path === '/strict') { // no eval, no inline handlers allowed beyond the nonce
+      res.setHeader('content-type', 'text/html');
+      res.setHeader('content-security-policy', "default-src 'self'; script-src 'nonce-demo'");
+      res.end(STRICT); return;
+    }
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const route = routes[`${req.method} ${path}`];
+    if (!route) { res.writeHead(404).end(); return; }
+    const [delay, json, status = 200] = route(body && JSON.parse(body));
+    const text = JSON.stringify(json);
+    setTimeout(() => res.writeHead(status, { 'content-type': 'application/json' }).end(text), delay);
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  createDemo().listen(4173, '127.0.0.1', () => console.log('Demo shop: http://localhost:4173'));
+}

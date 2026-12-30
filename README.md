@@ -1,0 +1,68 @@
+# PulseView
+
+A Chrome extension that shows which user action caused each API request, and what changed in the response.
+
+## Set up
+
+1. `npm install`, then `npm run build`. This creates the `dist` folder.
+2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select `dist`.
+
+While developing, run `npm run dev` to rebuild on every save. Then press the reload icon on the extension's card, and
+close and reopen DevTools.
+
+## Open it
+
+- **DevTools:** press F12 and choose the PulseView tab. It stays on the tab DevTools belongs to.
+- **Beside the page:** click the PulseView icon, then **Open beside the page**. It follows the active tab.
+
+Run `npm run demo` and open http://localhost:4173 for a page to try it on. http://localhost:4173/lab has harder cases:
+a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe.
+
+## What it shows
+
+- **Pulse chart:** the last 60 seconds. Taller stems took longer. Numbers mark user actions.
+- **Story:** each action, the requests it caused, and the values that changed.
+- **Requests:** URL, method, status, duration and cause, filtered by text, method, status or speed. The chart follows the
+  filter. Select a request for its query, headers, bodies, size and timing.
+- **API:** response fields that appeared, vanished or changed type, and duration per endpoint.
+
+## How a request is linked to an action
+
+| Label | Meaning |
+|---|---|
+| Proven | The request's call stack leads back to the action, through `await`, timers and XHR callbacks. |
+| Likely | It started within a second of the action, but the stack does not confirm it. |
+| Page load | It was sent while the page was loading. |
+| Background | No action leads to it, for example polling. |
+
+`src/core/hook.js` runs event listeners inside functions whose names spell an action id. Chrome keeps those names in its
+async stack traces, and `src/core/session.js` reads them back.
+
+## Limits
+
+- Only GET, POST and PUT are recorded. Change `METHODS` in `src/core/recorder.js` to add more.
+- Requests made by service workers are not recorded. Iframes and web workers are.
+- `MessageChannel` callbacks and inline `onclick="..."` attributes break the proof, so those links are "Likely".
+- Chrome shows a debugging bar while recording. That is required for reading responses and stacks.
+- Secrets are hidden by field name (password, token and similar). Other sensitive data is shown as sent.
+- A tab is recorded by one panel at a time. Starting in a second panel stops the first.
+- The recording lives in the panel's memory and is gone when the panel closes.
+
+## Files
+
+| Path | Purpose |
+|---|---|
+| `public/manifest.json` | Manifest V3 |
+| `src/popup/` | Toolbar popup (React) |
+| `src/devtools.js` | Adds the DevTools tab |
+| `src/panel/` | Main interface (React), used by both DevTools and the side panel |
+| `src/shared/useInspectedTab.js` | Works out which tab is being inspected |
+| `src/background.js` | Allows one recorder per tab, and cleans up when a panel closes |
+| `src/core/` | Capture, attribution, comparison and wording. No React |
+
+Keep `minify: false` in `vite.config.js`: tracing depends on function names.
+
+## Tests
+
+`npm test` checks the logic. `npm run e2e` builds the extension and drives the popup, side panel and DevTools panel in
+your installed Chrome. It opens a Chrome window for a few seconds.
