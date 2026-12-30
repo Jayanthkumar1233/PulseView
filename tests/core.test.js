@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byDuration, byOutcome, endpoints, failures, headline, overTime, percentile, settleTime, totals } from '../src/core/stats.js';
+import { narrate, quietReason } from '../src/core/narrate.js';
+import { filterSteps, pauseText, withPauses } from '../src/core/timeline.js';
 import { groupRequests, resourceOf, writesBetween } from '../src/core/group.js';
 import { countChanges, stringify, diffShapes, diffValues, endpointOf, maskHeaders, maskUrl, parseBody, shapeOf } from '../src/core/api.js';
 import { NO_FILTER, filterRequests } from '../src/core/filter.js';
@@ -222,4 +224,44 @@ test('waiting time ends when the action goes quiet', () => {
   const call = (at, duration) => ({ at, duration });
   assert.equal(settleTime({ at: 0 }, [call(100, 200), call(2500, 100)]), 2600);
   assert.equal(settleTime({ at: 0 }, [call(100, 200), call(5000, 50), call(10000, 50)]), 300);
+});
+
+test('an action is explained in order, with what each request waited for', () => {
+  const s = new Session();
+  s.addAction({ id: 'aaaaaaaa', kind: 'click', label: 'Buy', at: 0, last: 0, form: { label: 'order', fields: ['Email', 'Size'] } });
+  const go = (at, method, path, status, duration) => { const r = req(s, at, method, path, { traceId: 'aaaaaaaa' }); s.finish(r, { status, duration }); return r; };
+  go(5, 'PUT', '/cart', 200, 400); go(410, 'GET', '/cart', 200, 50); go(412, 'GET', '/tips', 500, 30); go(1000, 'GET', '/late', 200, 10);
+  s.addError({ at: 470, message: 'TypeError: x', where: 'app.js:3', traceId: 'aaaaaaaa' });
+  s.addRoute({ at: 480, path: '/done' });
+  const [step] = s.story().steps;
+  assert.deepEqual(narrate(step).map((l) => l.text), [
+    'The form “order” was submitted with 2 fields: Email and Size.', 'At once: PUT x.test/cart.',
+    'When PUT x.test/cart finished: GET x.test/cart and GET x.test/tips.', 'GET x.test/tips failed: 500.',
+    'The page’s code stopped with an error: TypeError: x (app.js:3)', 'The address changed to /done.',
+    '540 ms after GET x.test/cart finished: GET x.test/late.', 'Everything it asked for had arrived.']);
+});
+
+test('errors and address changes find their action', () => {
+  const s = new Session();
+  act(s, 'aaaaaaaa', 0); act(s, 'bbbbbbbb', 5000);
+  s.addError({ at: 5100, message: 'traced', traceId: 'aaaaaaaa' });
+  s.addError({ at: 9000, message: 'stray' });
+  const r = req(s, 5100, 'POST', '/login', { traceId: 'bbbbbbbb' });
+  s.finish(r, { status: 200, duration: 2000 });
+  s.addRoute({ at: 7110, path: '/home' }); // 2 s after the click, right after its response
+  const { steps, strayErrors } = s.story();
+  const of = (id) => steps.find((x) => x.action.id === id);
+  assert.equal(of('aaaaaaaa').errors[0].message, 'traced');
+  assert.equal(quietReason(of('aaaaaaaa')), 'the page’s code failed');
+  assert.equal(of('bbbbbbbb').routes[0].path, '/home');
+  assert.deepEqual(strayErrors.map((e) => e.message), ['stray']);
+});
+
+test('the timeline filters by kind and marks pauses', () => {
+  const step = (kind, at, more = {}) => ({ action: { id: String(at), kind, at, last: at, ...more }, requests: [], errors: [], routes: [] });
+  const steps = [step('load', 0), step('click', 2000, { form: { label: 'f', fields: [] } }), step('type', 90000), step('click', 91000, { invalid: ['Email'] })];
+  const at = (kind) => filterSteps(steps, kind).map((s) => s.action.at);
+  assert.deepEqual([at('click'), at('form'), at('input'), at('load'), at('problem')], [[2000, 91000], [2000, 91000], [90000], [0], [91000]]);
+  assert.deepEqual(withPauses(steps).map((s) => s.pause), [null, null, 88000, null]);
+  assert.equal(pauseText(88000), '1 min 28 s');
 });

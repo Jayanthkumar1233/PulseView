@@ -27,6 +27,7 @@ export class Recorder {
   send(method, params, to = this.target) { return chrome.debugger.sendCommand(to, method, params); }
 
   async start({ reload }) {
+    this.startedAt = Date.now();
     try {
       await chrome.debugger.attach(this.target, '1.3');
     } catch (e) {
@@ -114,13 +115,37 @@ export class Recorder {
     const m = JSON.parse(payload); // from the page, so untrusted: check it
     if (m.t === 'hello') { if (m.top) this.traced = !!m.traced; }
     else if (m.t === 'action' && /^[0-9a-f]{8}$/.test(m.id) && Number.isFinite(m.at) && Number.isFinite(m.last)) {
-      this.session.addAction({ id: m.id, kind: String(m.kind), label: String(m.label).slice(0, 60), at: m.at, last: m.last });
+      const text = (v, max = 60) => (typeof v === 'string' ? v.slice(0, max) : '');
+      const names = (v) => (Array.isArray(v) ? v.slice(0, 12).map((x) => text(x)).filter(Boolean) : []);
+      this.session.addAction({
+        id: m.id, kind: text(m.kind), label: text(m.label), at: m.at, last: m.last, where: text(m.where, 120), page: text(m.page, 200),
+        form: m.form && typeof m.form === 'object' ? { label: text(m.form.label), fields: names(m.form.fields) } : null, invalid: names(m.invalid),
+      });
     }
     this.on.change();
   }
 
   // Fires when the page itself navigates (link, form, script), not for the reload button or address bar.
   'Page.frameRequestedNavigation'({ frameId }) { if (frameId === this.mainFrame) this.pageNavigates = true; }
+
+  'Runtime.exceptionThrown'({ timestamp, exceptionDetails: d }) {
+    if (timestamp < this.startedAt) return; // Chrome replays errors from before the recording
+    const { traceId, frames } = readStack(d.stackTrace);
+    const place = frames[0] || (d.url ? { url: d.url, line: d.lineNumber + 1 } : null);
+    this.session.addError({
+      at: timestamp, traceId,
+      message: String(d.exception?.description || d.exception?.value || d.text).split('\n')[0].slice(0, 200),
+      where: place ? `${place.url.split(/[?#]/)[0].split('/').pop() || 'page'}:${place.line}` : '',
+    });
+    this.on.change();
+  }
+
+  'Page.navigatedWithinDocument'({ frameId, url }) {
+    if (frameId !== this.mainFrame) return;
+    const u = new URL(maskUrl(url));
+    this.session.addRoute({ at: Date.now(), path: u.pathname + u.search + u.hash });
+    this.on.change();
+  }
 
   'Page.loadEventFired'(_e, source) { if (!source.sessionId) this.session.pageLoaded(Date.now()); }
 

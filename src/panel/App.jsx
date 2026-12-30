@@ -1,11 +1,12 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { TabCard } from '../shared/TabCard.jsx';
 import { canInspect, useInspectedTab } from '../shared/useInspectedTab.js';
 import { NO_FILTER, filterRequests } from '../core/filter.js';
 import { useRecording } from './useRecording.js';
 import { PulseChart } from './PulseChart.jsx';
-import { Story } from './Story.jsx';
+import { Timeline } from './Timeline.jsx';
+import { ActionDetail } from './ActionDetail.jsx';
 import { Requests } from './Requests.jsx';
 import { Dashboard } from './Dashboard.jsx';
 import { Detail } from './Detail.jsx';
@@ -64,34 +65,45 @@ function Start({ tab, onStart }) {
   );
 }
 
-const TABS = [['story', 'Story'], ['requests', 'Requests'], ['dashboard', 'Dashboard']];
+const TABS = [['timeline', 'Timeline'], ['requests', 'Requests'], ['dashboard', 'Dashboard']];
 
 function Recording({ session, running, onClear }) {
-  const [view, setView] = useState('story');
-  const [selected, setSelected] = useState(null);
+  const [view, setView] = useState('timeline');
+  const [stack, setStack] = useState([]); // opened details, innermost last: {request} or {actionId}
   const [focusId, setFocusId] = useState(null);
+  const [options, setOptions] = useState({ kind: '', newestFirst: true });
   const [assets, setAssets] = useState(false);
   const [filter, setFilter] = useState(NO_FILTER);
   const [slowMs, setSlowMs] = useState(1000);
   const [groupBy, setGroupBy] = useState('');
   const scroller = useRef(null);
-  const listTop = useRef(0);
+  const tops = useRef([]); // scroll position of each level below the open one
+  const following = useRef(true); // the timeline is scrolled to its end
 
-  const show = (nextView, request = null) => {
-    setView(nextView); setSelected(request); setFocusId(null);
+  const show = (nextView, nextStack = []) => {
+    setView(nextView); setStack(nextStack); setFocusId(null);
     scroller.current.scrollTop = 0;
   };
-  const onSelect = (r) => { if (!selected) listTop.current = scroller.current.scrollTop; show(view, r); };
-  const back = () => { flushSync(() => setSelected(null)); scroller.current.scrollTop = listTop.current; };
+  const open = (item) => { tops.current[stack.length] = scroller.current.scrollTop; show(view, [...stack, item]); };
+  const onSelect = (request) => open({ request });
+  const onAction = (action) => open({ actionId: action.id });
+  const back = () => { flushSync(() => setStack(stack.slice(0, -1))); scroller.current.scrollTop = tops.current[stack.length - 1] ?? 0; };
   const clear = () => { onClear(); show(view); };
-  const toAction = (action) => { show('story'); setFocusId(action.id); };
+  const toAction = (action) => { show('timeline'); setOptions({ ...options, kind: '' }); setFocusId(action.id); };
   const toFiltered = (change) => { setFilter({ ...NO_FILTER, ...change }); show('requests'); };
   const pick = (mark) => (mark.request ? onSelect(mark.request) : toAction(mark.action));
 
   const requests = session.list({ assets });
   // On the Requests tab the chart shows exactly what the list shows.
   const filtered = view === 'requests' ? filterRequests(requests, filter, session.actions) : requests;
-  const { steps, background } = session.story({ assets });
+  const { steps, background, strayErrors } = session.story({ assets });
+  const top = stack.at(-1);
+  const openStep = top?.actionId && steps.find((s) => s.action.id === top.actionId);
+
+  // Oldest first reads like a log: stay at the end unless the user has scrolled up.
+  const log = view === 'timeline' && !stack.length && !options.newestFirst;
+  useLayoutEffect(() => { if (log && following.current) scroller.current.scrollTop = scroller.current.scrollHeight; });
+  const onScroll = (e) => { const v = e.currentTarget; if (log) following.current = v.scrollHeight - v.scrollTop - v.clientHeight < 40; };
   return (
     <div id="work">
       <PulseChart requests={filtered} steps={steps} running={running} onPick={pick} />
@@ -100,9 +112,11 @@ function Recording({ session, running, onClear }) {
         <button className="clear" disabled={!session.requests.size && !session.actions.size} onClick={clear}>Clear</button>
         <label title="Images, scripts, styles and fonts"><input type="checkbox" checked={assets} onChange={(e) => setAssets(e.target.checked)} />Page assets</label>
       </nav>
-      <div id="view" role="tabpanel" ref={scroller}>
-        {selected ? <Detail key={selected.id} r={selected} session={session} onBack={back} />
-          : view === 'story' ? <Story steps={steps} background={background} dropped={session.dropped} focusId={focusId} onSelect={onSelect} />
+      <div id="view" role="tabpanel" ref={scroller} onScroll={onScroll}>
+        {top?.request ? <Detail key={top.request.id} r={top.request} session={session} onBack={back} onAction={onAction} />
+          : openStep ? <ActionDetail key={top.actionId} step={openStep} onBack={back} onSelect={onSelect} />
+          : view === 'timeline' ? <Timeline steps={steps} background={background} strayErrors={strayErrors} dropped={session.dropped} focusId={focusId}
+            options={options} setOptions={(o) => { following.current = true; setOptions(o); }} onSelect={onSelect} onAction={onAction} />
             : view === 'requests' ? <Requests session={session} requests={filtered} total={requests.length} filter={filter} setFilter={setFilter} groupBy={groupBy} setGroupBy={setGroupBy} onSelect={onSelect} />
               : <Dashboard session={session} requests={requests} steps={steps} slowMs={slowMs} setSlowMs={setSlowMs}
                 onSelect={onSelect} onFilter={toFiltered} onAction={toAction} />}

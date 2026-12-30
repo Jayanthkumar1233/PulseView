@@ -62,7 +62,7 @@ try {
   assert.doesNotMatch(late, /notifications/, 'polling is not blamed on the click');
   assert.match(await step('Clicked “Do nothing”'), /no requests/);
   assert.match(await step('Typed in “Search products”'), /\/api\/products.*Link: proven/s);
-  assert.match(await step('Pressed Enter'), /POST \/api\/login.*Link: proven/s);
+  assert.match(await step('Submitted “login” with Enter'), /POST \/api\/login.*Link: proven/s);
   assert.match(await step('Background'), /notifications/);
   await shot('1-story');
 
@@ -76,7 +76,7 @@ try {
   await press('/api/cart', '.rows'); await wait(200); await shot('3-detail');
   await press('Dashboard', '#tabs'); await wait(200); await shot('4-dashboard');
   await panel.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
-  await shot('5-dashboard-dark'); await press('Story', '#tabs'); await shot('6-story-dark');
+  await shot('5-dashboard-dark'); await press('Timeline', '#tabs'); await shot('6-story-dark');
 
   await panel.close(); await wait(500);
   const attached = () => worker.evaluate((tabId) => chrome.debugger.sendCommand({ tabId }, 'Page.enable').then(() => true, () => false), tabId);

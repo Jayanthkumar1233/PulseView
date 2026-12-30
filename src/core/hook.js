@@ -26,6 +26,7 @@ export function pageHook(bindingName, late) {
   const add = proto.addEventListener;
   const remove = proto.removeEventListener;
   const eventIds = new WeakMap();
+  const adopted = new WeakSet();
   let cur = null;
 
   const isText = (el) => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' ||
@@ -42,9 +43,34 @@ export function pageHook(bindingName, late) {
       (button && el.value) ||
       (field && ((el.labels && el.labels[0] && el.labels[0].textContent) || el.getAttribute('placeholder') || el.getAttribute('name'))) ||
       (!field && (el.textContent || '').slice(0, 300)) ||
-      el.getAttribute('title') || el.id || el.tagName.toLowerCase();
+      el.getAttribute('title') || el.getAttribute('id') || el.tagName.toLowerCase();
     const clean = String(text).replace(/\s+/g, ' ').trim();
     return clean.length > 48 ? clean.slice(0, 47) + '…' : clean || el.tagName.toLowerCase();
+  }
+
+  /** A short CSS-like path, up to the nearest id. */
+  function whereIs(el) {
+    if (!el || el.nodeType !== 1) return '';
+    el = el.closest('button,a,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],label,summary,input,select,textarea,form') || el;
+    const parts = [];
+    for (let n = el; n && n.nodeType === 1 && parts.length < 3; n = n.parentElement) {
+      const id = n.getAttribute('id'), name = n.getAttribute('name'), cls = (n.getAttribute('class') || '').trim().split(/\s+/)[0];
+      parts.unshift(n.tagName.toLowerCase() + (id ? '#' + id : name ? '[name=' + name + ']' : cls ? '.' + cls : ''));
+      if (id) break;
+    }
+    return parts.join(' > ').slice(0, 120);
+  }
+
+  /** The form's name and the names of its visible fields. Never their values. */
+  function describeForm(form) {
+    const fields = [];
+    for (const f of Array.from(form.elements)) {
+      if (fields.length < 12 && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName) && !/^(hidden|submit|button|reset|image)$/.test(f.type)) {
+        const l = label(f, 'change');
+        if (!fields.includes(l)) fields.push(l);
+      }
+    }
+    return { label: label(form, 'submit'), fields };
   }
 
   function report(force) {
@@ -52,14 +78,15 @@ export function pageHook(bindingName, late) {
     if (!force && now - cur.sent < 150) return;
     cur.sent = now;
     try {
-      state.send(JSON.stringify({ t: 'action', id: cur.id, kind: cur.kind, label: cur.label, at: cur.wall, last: Date.now() }));
+      state.send(JSON.stringify({ t: 'action', id: cur.id, kind: cur.kind, label: cur.label, at: cur.wall, last: Date.now(),
+        where: cur.where, page: location.pathname.slice(0, 200), form: cur.form, invalid: cur.invalid }));
     } catch { /* recording stopped */ }
   }
   function begin(kind, el, text) {
     const n = crypto.getRandomValues(new Uint32Array(1))[0];
     cur = {
       id: n.toString(16).padStart(8, '0'), kind, el, sent: 0, wall: Date.now(), seen: performance.now(),
-      label: text === undefined ? label(el, kind) : text,
+      label: text === undefined ? label(el, kind) : text, where: whereIs(el),
     };
     report(true);
     return cur.id;
@@ -81,7 +108,7 @@ export function pageHook(bindingName, late) {
       case 'pointerup': case 'mouseup': case 'touchend': return cur && cur.kind === 'press' ? again() : null;
       case 'click':
         if (cur && cur.kind === 'press') {
-          cur.kind = 'click'; cur.seen = performance.now(); cur.label = label(el, 'click'); report(true);
+          cur.kind = 'click'; cur.seen = performance.now(); cur.label = label(el, 'click'); cur.where = whereIs(el); report(true);
           return cur.id;
         }
         return recent(100) ? again() : begin('click', el);
@@ -97,7 +124,14 @@ export function pageHook(bindingName, late) {
       case 'keypress': case 'keyup': return cur && /^(type|key)$/.test(cur.kind) && recent(1500) ? again() : null;
       case 'input': return isText(el) ? typing(el) : recent(500) ? again() : begin('change', el);
       case 'change': return recent(500) ? again() : begin('change', el);
-      case 'submit': return recent(500) ? again() : begin('submit', el);
+      case 'submit':
+        if (!recent(500)) begin('submit', el);
+        cur.form = describeForm(el); cur.seen = performance.now(); report(true);
+        return cur.id;
+      case 'invalid': // the browser refused to submit
+        if (!cur || !recent(500)) return null;
+        cur.invalid = (cur.invalid || []).concat(label(el, 'change')).slice(0, 12); report(true);
+        return cur.id;
       case 'paste': return begin('paste', el);
       case 'drop': return begin('drop', el);
       case 'wheel': return cur && cur.kind === 'scroll' && recent(1000) ? again() : begin('scroll', el, '');
@@ -108,12 +142,12 @@ export function pageHook(bindingName, late) {
   }
 
   const TYPES = ['pointerdown', 'mousedown', 'touchstart', 'pointerup', 'mouseup', 'touchend', 'click', 'dblclick',
-    'keydown', 'keypress', 'keyup', 'input', 'change', 'submit', 'paste', 'drop', 'wheel', 'scroll', 'popstate'];
+    'keydown', 'keypress', 'keyup', 'input', 'change', 'submit', 'invalid', 'paste', 'drop', 'wheel', 'scroll', 'popstate'];
   const tracked = new Set(TYPES);
   for (const type of TYPES) {
     add.call(window, type, (e) => {
       if (!e.isTrusted) return;
-      try { const id = resolve(e); if (id) eventIds.set(e, id); } catch { /* never break the page */ }
+      try { const id = resolve(e); if (id) { eventIds.set(e, id); if (!late) adoptInline(e); } } catch { /* never break the page */ }
     }, { capture: true, passive: true });
   }
   hello(!late);
@@ -165,6 +199,16 @@ export function pageHook(bindingName, late) {
     if (wrappable(type, listener) && wrappers.has(listener)) remove.call(this, type, wrappers.get(listener), options);
     return remove.call(this, type, listener, options);
   };
+
+  /** Turns onclick="..." on the event's path into a traced handler, just before it runs. */
+  function adoptInline(e) {
+    const prop = 'on' + e.type;
+    for (const n of e.composedPath()) {
+      if (n.nodeType !== 1 || !(n instanceof HTMLElement) || !n.hasAttribute(prop)) continue;
+      const fn = n[prop];
+      if (typeof fn === 'function' && !adopted.has(fn)) { adopted.add(fn); n[prop] = fn; }
+    }
+  }
 
   // element.onclick = fn
   const originals = new WeakMap();

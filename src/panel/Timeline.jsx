@@ -1,37 +1,58 @@
 import { useEffect, useRef, useState } from 'react';
 import { actionTitle, endpointName, findings, ms, plural, summary } from '../core/explain.js';
 import { statusOf } from '../core/filter.js';
+import { quietReason } from '../core/narrate.js';
+import { KINDS, filterSteps, pauseText, withPauses } from '../core/timeline.js';
 import { ChangeList, Duration, MethodKey, clock } from './bits.jsx';
 
-export function Story({ steps, background, dropped, focusId, onSelect }) {
-  if (!steps.length && !background.length) {
-    return <p className="empty">Nothing yet. Click something on the page, and its requests will appear here.</p>;
-  }
+export function Timeline({ steps, background, strayErrors, dropped, focusId, options, setOptions, onSelect, onAction }) {
+  const { kind, newestFirst } = options;
+  const shown = withPauses(filterSteps(steps, kind).toReversed()); // oldest first
+  if (newestFirst) shown.reverse();
+  const rest = !kind && (background.length > 0 || strayErrors.length > 0)
+    && <Background key="background" requests={background} errors={strayErrors} onSelect={onSelect} />;
+  const pause = (s) => s.pause && <p className="pause" key={`p${s.action.id}`}>{pauseText(s.pause)} pause</p>;
+  const empty = !steps.length && !background.length;
   return (
     <>
-      {steps.map(({ action, requests }) => (
-        <Step key={action.id} action={action} requests={requests} focused={focusId === action.id} onSelect={onSelect} />
-      ))}
-      {background.length > 0 && <Background requests={background} onSelect={onSelect} />}
+      <div className="options">
+        <select aria-label="Activity" value={kind} onChange={(e) => setOptions({ ...options, kind: e.target.value })}>
+          {KINDS.map(([v, name]) => <option key={v} value={v}>{name}</option>)}
+        </select>
+        <select aria-label="Order" value={newestFirst ? 'new' : 'old'} onChange={(e) => setOptions({ ...options, newestFirst: e.target.value === 'new' })}>
+          <option value="new">Newest first</option><option value="old">Oldest first</option>
+        </select>
+        <span className="dim num">{kind ? `${shown.length} of ${steps.length}` : plural(steps.length, 'action')}</span>
+      </div>
+      {empty && <p className="empty">Nothing yet. Click something on the page, and what it triggers will appear here.</p>}
+      {!empty && !shown.length && kind && <p className="empty">No activity of this kind yet.</p>}
+      {!newestFirst && rest}
+      {shown.map((s) => [
+        !newestFirst && pause(s),
+        <Step key={s.action.id} step={s} focused={focusId === s.action.id} onSelect={onSelect} onAction={onAction} />,
+        newestFirst && pause(s),
+      ])}
+      {newestFirst && rest}
       {dropped > 0 && <p className="empty">The oldest {plural(dropped, 'request')} were dropped to save memory.</p>}
     </>
   );
 }
 
-function trustText(action, requests) {
+export function trustText(action, requests) {
   if (action.kind === 'load') return null;
   const proven = requests.filter((r) => r.confidence === 'proven').length;
   return proven === requests.length ? 'proven' : proven ? `${proven} of ${requests.length} proven` : 'likely, by timing';
 }
 
-function Step({ action, requests, focused, onSelect }) {
+function Step({ step, focused, onSelect, onAction }) {
+  const { action, requests, errors, routes } = step;
   const ref = useRef(null);
   useEffect(() => { if (focused) ref.current.scrollIntoView({ block: 'nearest' }); }, [focused]);
   if (!requests.length) {
     return (
       <article className="step none" ref={ref}>
         <span className="n" />
-        <div className="head"><h2>{`${actionTitle(action)}: no requests`}</h2><span className="num">{clock(action.at)}</span></div>
+        <div className="head"><h2><button onClick={() => onAction(action)}>{actionTitle(action)}: <span className={errors.length || (action.invalid?.length && !action.form) ? 'bad' : ''}>{quietReason(step)}</span></button></h2><span className="num">{clock(action.at)}</span></div>
       </article>
     );
   }
@@ -40,8 +61,12 @@ function Step({ action, requests, focused, onSelect }) {
     <article className={`step ${focused ? 'flash' : ''}`} ref={ref}>
       <span className="n">{action.number}</span>
       <div>
-        <div className="head"><h2>{actionTitle(action)}</h2><span className="num dim">{clock(action.at)}</span></div>
-        <p className="say">{summary(requests)}{trust && <span className="dim"> Link: {trust}.</span>}</p>
+        <div className="head"><h2><button onClick={() => onAction(action)}>{actionTitle(action)}</button></h2><span className="num dim">{clock(action.at)}</span></div>
+        <p className="say">{summary(requests)}{routes.length > 0 && ` Went to ${routes.at(-1).path}.`}{trust && <span className="dim"> Link: {trust}.</span>}{' '}
+          <button className="more" onClick={() => onAction(action)}>Explain</button></p>
+        {errors.slice(0, 3).map((e, i) => (
+          <button key={`e${i}`} className="finding critical" onClick={() => onAction(action)}><b aria-hidden="true">!</b><span>Error in the page’s code: {e.message}</span></button>
+        ))}
         {findings(requests).slice(0, 5).map((f) => (
           <button key={f.level + f.request.id} className={`finding ${f.level}`} onClick={() => onSelect(f.request)}>
             <b aria-hidden="true">{f.level === 'info' ? 'i' : '!'}</b><span>{f.text}</span>
@@ -59,7 +84,7 @@ function Step({ action, requests, focused, onSelect }) {
   );
 }
 
-function Waterfall({ action, requests, onSelect }) {
+export function Waterfall({ action, requests, onSelect }) {
   const [all, setAll] = useState(false);
   const shown = all ? requests : requests.slice(0, 8);
   const from = Math.min(action.at, requests[0].at);
@@ -81,14 +106,15 @@ function Waterfall({ action, requests, onSelect }) {
   );
 }
 
-function Background({ requests, onSelect }) {
+function Background({ requests, errors, onSelect }) {
   const groups = Map.groupBy(requests, (r) => r.endpoint.key);
   return (
     <article className="step">
       <span className="n" />
       <div>
         <h2>Background</h2>
-        <p className="say">{plural(requests.length, 'request')} with no user action behind {requests.length === 1 ? 'it' : 'them'}.</p>
+        {requests.length > 0 && <p className="say">{plural(requests.length, 'request')} with no user action behind {requests.length === 1 ? 'it' : 'them'}.</p>}
+        {errors.slice(-3).map((e, i) => <p key={i} className="finding critical"><b aria-hidden="true">!</b><span>Error in the page’s code: {e.message} {e.where && `(${e.where})`}</span></p>)}
         <div className="fall repeat">
           {[...groups].map(([key, list]) => {
             const last = list.at(-1);

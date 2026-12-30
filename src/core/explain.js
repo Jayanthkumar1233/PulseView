@@ -9,8 +9,10 @@ export function ms(n) {
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export const endpointName = (r) => (r.endpoint.host || '') + r.endpoint.path;
 
-export function actionTitle({ kind, label }) {
+export function actionTitle({ kind, label, form }) {
   const q = label ? `“${label}”` : '';
+  if (form && kind === 'key') return `Submitted “${form.label}” with ${label}`;
+  if (form && kind === 'click') return `Clicked ${q}, submitting “${form.label}”`;
   switch (kind) {
     case 'click': return `Clicked ${q}`;
     case 'press': return `Pressed on ${q}`;

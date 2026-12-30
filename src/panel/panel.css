@@ -33,7 +33,7 @@ html, body { height: 100%; }
 #tabs label { align-self: center; color: var(--ink-2); display: flex; gap: 5px; align-items: center; }
 #filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 9px 14px; }
 #filters input { flex: 1; min-width: 150px; padding: 5px 9px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); }
-#filters select, .pick select, .dash select { font: inherit; color: inherit; padding: 5px 6px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); }
+#filters select, .pick select, .dash select, .options select { font: inherit; color: inherit; padding: 5px 6px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); }
 #filters .count { align-self: center; }
 #filters .more { margin: 0; align-self: center; }
 #methods, .pick span { display: flex; gap: 4px; }
@@ -43,7 +43,7 @@ html, body { height: 100%; }
 #view { flex: 1; overflow: auto; padding-bottom: 24px; }
 .empty { padding: 28px 14px; color: var(--ink-2); max-width: 420px; }
 
-/* Story: the number on the left is the number on the pulse chart */
+/* Timeline: the number on the left is the number on the pulse chart */
 .step { display: grid; grid-template-columns: 34px minmax(0, 1fr); padding: 14px 14px 14px 0; border-bottom: 1px solid var(--grid); }
 .step > .n { text-align: right; padding-right: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; line-height: 20px; }
 .step h2 { font-size: 14px; line-height: 20px; font-weight: 650; overflow-wrap: anywhere; }
@@ -163,3 +163,16 @@ button.bar:hover { background: var(--raised); }
 .limit { position: absolute; top: 0; bottom: 0; border-left: 1.5px dashed var(--ink-2); }
 .slow { display: block; font-size: 12px; }
 .slow b { display: inline-block; width: 13px; height: 13px; margin-right: 4px; border-radius: 50%; background: var(--warning); color: #0b0b0b; font-size: 10px; line-height: 13px; text-align: center; }
+
+/* Timeline and action details */
+.options { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--grid); }
+.step h2 button:hover, .link:hover, .tale button:hover { text-decoration: underline; }
+.step .say .more { margin: 0; }
+.pause { padding: 5px 14px 5px 34px; color: var(--ink-2); font-size: 12px; background: var(--raised); }
+.link { text-decoration: underline; text-decoration-color: var(--axis); }
+.title { margin: 12px 0; font-size: 16px; line-height: 1.3; font-weight: 650; overflow-wrap: anywhere; }
+.mono { font: 12px/1.6 var(--mono); }
+.tale li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--grid); overflow-wrap: anywhere; }
+.tale .num { text-align: right; }
+.tale .bad > :last-child { color: var(--critical-ink); }
+.tale .bad { font-weight: 400; }

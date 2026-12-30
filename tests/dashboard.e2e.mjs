@@ -71,7 +71,7 @@ try {
   await press('Dashboard'); await press('POST /api/coupon: 422');
   assert.match(await view(), /Status\s+422/);
   await press('Dashboard'); await press('2 Clicked');
-  assert.match(await panel.$eval('#tabs [aria-selected=true]', (t) => t.innerText), /Story/);
+  assert.match(await panel.$eval('#tabs [aria-selected=true]', (t) => t.innerText), /Timeline/);
 
   await press('Dashboard'); await onPage('#more');
   assert.match((await view()).replace(/\s+/g, ' '), /15 requests to 6 endpoints/, 'the dashboard is live');

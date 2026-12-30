@@ -34,6 +34,8 @@ export class Session {
     this.page = null; // {actionId, origin, until}
     this.nextNumber = 1;
     this.dropped = 0;
+    this.errors = []; // uncaught errors: {at, message, where, traceId}
+    this.routes = []; // address changes without a page load: {at, path}
     this.bodies = []; // requests holding a response body, oldest first
     this.bodyChars = 0;
   }
@@ -45,16 +47,26 @@ export class Session {
     this.contractChanges = [];
     this.nextNumber = 1;
     this.dropped = 0;
+    this.errors = [];
+    this.routes = [];
     this.bodies = [];
     this.bodyChars = 0;
     for (const ep of this.endpoints.values()) ep.calls = [];
     if (this.page) this.page.actionId = null;
   }
 
-  addAction({ id, kind, label, at, last }) {
+  addError(e) { this.errors.push(e); if (this.errors.length > 300) this.errors.shift(); }
+
+  addRoute(n) {
+    if (this.routes.at(-1)?.path === n.path) return;
+    this.routes.push(n);
+    if (this.routes.length > 300) this.routes.shift();
+  }
+
+  addAction({ id, kind, label, at, last, ...more }) {
     const known = this.actions.get(id);
-    if (known) { Object.assign(known, { kind, label, last }); }
-    else this.actions.set(id, { id, kind, label, at, last, number: null });
+    if (known) { Object.assign(known, { kind, label, last, ...more }); }
+    else this.actions.set(id, { id, kind, label, at, last, number: null, ...more });
     // The request and the action travel separately and can arrive in either order.
     for (const r of [...this.requests.values()].slice(-50)) {
       if (r.confidence !== 'proven' && r.at >= at) this.attribute(r);
@@ -85,6 +97,29 @@ export class Session {
     this.dropped++;
   }
 
+  /** The latest user action that was still fresh at this moment. */
+  nearest(at) {
+    let near = null;
+    for (const a of this.actions.values()) {
+      if (a.kind === 'load' || a.kind === 'press' || a.at > at) continue;
+      if (at - Math.min(a.last, at) <= LIKELY_MS && (!near || a.at > near.at)) near = a;
+    }
+    return near;
+  }
+
+  /** Which action an error or address change belongs to, or null. */
+  ownerOf({ at, traceId }) {
+    if (traceId && this.actions.has(traceId)) return traceId;
+    const near = this.nearest(at);
+    if (near) return near.id;
+    // Often the last step after a response: log in, then go to the next page.
+    for (const r of [...this.requests.values()].slice(-50).reverse()) {
+      const end = r.at + (r.duration ?? Infinity);
+      if (r.actionId && end <= at + 5 && at - end <= 200) return r.actionId;
+    }
+    return null;
+  }
+
   attribute(r) {
     const set = (action, confidence) => {
       r.actionId = action ? action.id : null;
@@ -94,11 +129,7 @@ export class Session {
     };
     if (r.traceId && this.actions.has(r.traceId)) return set(this.actions.get(r.traceId), 'proven');
 
-    let near = null;
-    for (const a of this.actions.values()) {
-      if (a.kind === 'load' || a.kind === 'press' || a.at > r.at) continue;
-      if (r.at - Math.min(a.last, r.at) <= LIKELY_MS && (!near || a.at > near.at)) near = a;
-    }
+    const near = this.nearest(r.at);
     // Something that keeps firing by itself is not caused by the click it happens to follow.
     const alone = this.endpoints.get(r.endpoint.key).calls.filter((c) => c !== r && c.at < r.at && c.confidence === 'background').length;
     if (near && alone < 2 && !r.byBrowser) return set(near, 'likely');
@@ -176,11 +207,16 @@ export class Session {
       if (!groups.has(r.actionId)) groups.set(r.actionId, []);
       groups.get(r.actionId).push(r);
     }
+    const by = (items) => Map.groupBy(items, (x) => this.ownerOf(x));
+    const errors = by(this.errors), routes = by(this.routes);
     const quiet = new Set(['click', 'submit', 'key']);
     const steps = [...this.actions.values()]
-      .filter((a) => groups.has(a.id) || quiet.has(a.kind))
-      .map((action) => ({ action, requests: (groups.get(action.id) || []).sort((a, b) => a.at - b.at) }))
+      .filter((a) => groups.has(a.id) || errors.has(a.id) || routes.has(a.id) || quiet.has(a.kind))
+      .map((action) => ({
+        action, requests: (groups.get(action.id) || []).sort((a, b) => a.at - b.at),
+        errors: errors.get(action.id) || [], routes: routes.get(action.id) || [],
+      }))
       .sort((a, b) => b.action.at - a.action.at);
-    return { steps, background };
+    return { steps, background, strayErrors: errors.get(null) || [] };
   }
 }

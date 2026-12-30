@@ -90,6 +90,27 @@ mix.onclick = async () => {
 };
 </script>`;
 
+// Interactions that are hard to explain from the network alone.
+const ACTIONS = `<!doctype html><meta charset="utf-8"><title>Action lab</title><h1>Action lab</h1>
+<form id="signup"><label>Email <input name="email" type="email" required></label> <label>Secret word <input name="secret" type="password"></label>
+<input type="hidden" name="csrf" value="x"><button id="join">Join</button></form>
+<button id="inline" onclick="fetch('/api/products?q=inline')">Inline handler</button><button id="boom">Crash</button>
+<button id="late">Crash later</button><button id="route">Open orders</button><button id="chain">Checkout</button>
+<form id="classic" method="post" action="/thanks"><input name="note" value="hello"><button id="post">Send note</button></form>
+<script>
+const send = (method, url, body) => fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+signup.addEventListener('submit', async (e) => { e.preventDefault(); await send('POST', '/api/login', { email: 'x' }); history.pushState({}, '', '/welcome'); });
+boom.addEventListener('click', function showTotal() { undefined.total; });
+late.addEventListener('click', async () => { const r = await fetch('/api/cart'); (await r.json()).missing.total; });
+route.addEventListener('click', () => history.pushState({}, '', '/orders?page=2'));
+chain.addEventListener('click', async () => {
+  await send('PUT', '/api/cart', { note: String(Date.now()) });
+  await Promise.all([fetch('/api/cart'), fetch('/api/recommendations')]);
+  setTimeout(() => fetch('/api/products?q=after'), 400);
+});
+</script>`;
+const THANKS = '<!doctype html><meta charset="utf-8"><title>Thanks</title><h1>Thanks</h1>';
+
 export function createDemo() {
   let reads = 0;
   const cart = { total: 0, items: [] };
@@ -117,7 +138,7 @@ export function createDemo() {
   return http.createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
-    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC };
+    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS };
     if (path === '/api/dropped') { req.socket.destroy(); return; }
     if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
     const raw = path === '/api/v1/profile' ? ['application/json', PROFILES[Math.min(reads++, 1)]] : RAW[path];

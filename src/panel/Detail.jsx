@@ -6,7 +6,7 @@ import { Duration, MethodKey, Status, bytes, clock } from './bits.jsx';
 
 const MAX = 60000;
 
-export function Detail({ r, session, onBack }) {
+export function Detail({ r, session, onBack, onAction }) {
   const action = r.actionId ? session.actions.get(r.actionId) : null;
   const c = CONFIDENCE[r.confidence];
   const t = r.timing;
@@ -23,7 +23,7 @@ export function Detail({ r, session, onBack }) {
           {t?.download !== undefined && <small>{ms(t.before)} queue and connect, {ms(t.waiting)} waiting for the server, {ms(t.download)} download</small>}
         </dd>
         <dt>Caused by</dt>
-        <dd>{action ? `${action.number ?? ''} ${actionTitle(action)}` : 'No user action'}<small>{c.name}. {c.why}</small></dd>
+        <dd>{action ? <button className="link" onClick={() => onAction(action)}>{action.number} {actionTitle(action)}</button> : 'No user action'}<small>{c.name}. {c.why}</small></dd>
         <dt>Started</dt><dd>{clock(r.at)}{action && action.kind !== 'load' && `, ${ms(r.at - action.at)} after the action`}</dd>
         <dt>Type</dt><dd>{r.type}{r.mime && `, ${r.mime}`}</dd>
         {r.size !== undefined && <><dt>Transferred</dt><dd>{bytes(r.size)}</dd></>}

@@ -17,12 +17,14 @@ close and reopen DevTools.
 
 Run `npm run demo` and open http://localhost:4173 for a page to try it on. http://localhost:4173/lab has harder cases:
 a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe. http://localhost:4173/data
-has JSON that changes between calls, and http://localhost:4173/traffic makes a mix of fast, slow and failing requests.
+has JSON that changes between calls, http://localhost:4173/traffic makes a mix of fast, slow and failing requests, and
+http://localhost:4173/actions has forms, crashes and chained requests.
 
 ## What it shows
 
 - **Pulse chart:** the last 60 seconds. Taller stems took longer. Numbers mark user actions.
-- **Story:** each action, the requests it caused, and the values that changed.
+- **Timeline:** every click, form, key press and page load in order, with the requests each one caused and the values that
+  changed. **Explain** tells it step by step, including page errors, blocked forms and address changes.
 - **Requests:** URL, method, status, duration and cause, filtered by text, method, status or speed. The chart follows the
   filter. Select a request for its query, headers, bodies, size and timing.
 - **Compare:** inside a request, pick any earlier call to the same endpoint and see the added, deleted and modified fields
@@ -41,6 +43,9 @@ has JSON that changes between calls, and http://localhost:4173/traffic makes a m
 
 `src/core/hook.js` runs event listeners inside functions whose names spell an action id. Chrome keeps those names in its
 async stack traces, and `src/core/session.js` reads them back.
+
+Page errors are linked the same way. Address changes, and errors without a usable stack, go to the action within the last
+second, or to the one whose response arrived just before. Form explanations use field names only, never what was typed.
 
 ## How JSON is compared
 
@@ -63,7 +68,7 @@ async stack traces, and `src/core/session.js` reads them back.
 
 - Only GET, POST and PUT are recorded. Change `METHODS` in `src/core/recorder.js` to add more.
 - Requests made by service workers are not recorded. Iframes and web workers are.
-- `MessageChannel` callbacks and inline `onclick="..."` attributes break the proof, so those links are "Likely".
+- `MessageChannel` callbacks break the proof, so those links are "Likely".
 - Chrome shows a debugging bar while recording. That is required for reading responses and stacks.
 - Secrets are hidden by field name (password, token and similar). Other sensitive data is shown as sent.
 - A tab is recorded by one panel at a time. Starting in a second panel stops the first.
