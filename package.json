@@ -1,13 +1,13 @@
 {
   "name": "pulseview",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "vite build",
     "dev": "vite build --watch",
     "test": "node --test tests/*.test.js",
-    "e2e": "vite build && node tests/e2e.mjs && node tests/capture.e2e.mjs && node tests/surfaces.e2e.mjs",
+    "e2e": "vite build && node tests/e2e.mjs && node tests/capture.e2e.mjs && node tests/data.e2e.mjs && node tests/surfaces.e2e.mjs",
     "demo": "node demo/server.js"
   },
   "devDependencies": {

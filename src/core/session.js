@@ -1,8 +1,9 @@
 /** The recording: actions, requests, who caused what, and what changed. No browser APIs. */
-import { diffShapes, diffValues, endpointOf, shapeOf } from './api.js';
+import { diffShapes, diffValues, endpointOf, shapeOf, stringify } from './api.js';
 
 const LIKELY_MS = 1000;
 const MAX_REQUESTS = 1500;
+const MAX_BODY_CHARS = 60_000_000; // all response bodies together
 const API_TYPES = new Set(['XHR', 'Fetch', 'EventSource']);
 
 /** Reads the action id spelled by the hook's nested frames, plus the app's own frames. */
@@ -33,6 +34,8 @@ export class Session {
     this.page = null; // {actionId, origin, until}
     this.nextNumber = 1;
     this.dropped = 0;
+    this.bodies = []; // requests holding a response body, oldest first
+    this.bodyChars = 0;
   }
 
   /** Empties the lists but keeps the last responses, so changes are still found afterwards. */
@@ -42,6 +45,8 @@ export class Session {
     this.contractChanges = [];
     this.nextNumber = 1;
     this.dropped = 0;
+    this.bodies = [];
+    this.bodyChars = 0;
     for (const ep of this.endpoints.values()) ep.calls = [];
     if (this.page) this.page.actionId = null;
   }
@@ -115,14 +120,20 @@ export class Session {
     r.state = r.error || r.status >= 400 ? 'failed' : 'done';
   }
 
-  /** Compare with the previous response of the same endpoint. */
-  setResponse(r, body) {
+  /**
+   * Stores a parsed response and compares it with the last one that had the same input:
+   * the same URL and, for POST and PUT, the same payload. The set of fields is compared
+   * with the endpoint's last response, whatever its input was.
+   */
+  setResponse(r, body, chars = 0) {
     r.resBody = body;
+    this.limitBodies(r, chars);
     if (!body || !('json' in body) || !(r.status >= 200 && r.status < 300)) return;
     const ep = this.endpoints.get(r.endpoint.key);
     if (!ep) return;
     const shape = shapeOf(body.json);
-    const previous = r.method === 'GET' ? ep.last.get(r.url) : null;
+    const input = r.method === 'GET' ? r.url : `${r.url}\n${stringify(r.reqBody)}`;
+    const previous = ep.last.get(input);
     r.changes = {
       since: previous ? previous.at : null,
       values: previous ? diffValues(previous.json, body.json) : [],
@@ -130,11 +141,26 @@ export class Session {
     };
     for (const c of r.changes.contract) this.contractChanges.push({ ...c, request: r });
     ep.shape = shape;
-    if (r.method === 'GET') {
-      ep.last.delete(r.url);
-      ep.last.set(r.url, { at: r.at, json: body.json });
-      if (ep.last.size > 20) ep.last.delete(ep.last.keys().next().value);
+    ep.last.delete(input);
+    ep.last.set(input, { at: r.at, json: body.json });
+    if (ep.last.size > 20) ep.last.delete(ep.last.keys().next().value);
+  }
+
+  limitBodies(r, chars) {
+    r.bodyChars = chars;
+    this.bodies.push(r);
+    this.bodyChars += chars;
+    while (this.bodyChars > MAX_BODY_CHARS && this.bodies.length > 1) {
+      const old = this.bodies.shift();
+      this.bodyChars -= old.bodyChars;
+      old.resBody = null;
+      old.resBodyNote = 'Dropped to save memory.';
     }
+  }
+
+  /** Calls to the same endpoint before this one, newest first. */
+  earlierCalls(r) {
+    return (this.endpoints.get(r.endpoint.key)?.calls || []).filter((x) => x.at < r.at).reverse().slice(0, 30);
   }
 
   list({ assets = false } = {}) {

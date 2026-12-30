@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffShapes, diffValues, endpointOf, maskHeaders, maskUrl, parseBody, shapeOf } from '../src/core/api.js';
+import { groupRequests, resourceOf, writesBetween } from '../src/core/group.js';
+import { countChanges, stringify, diffShapes, diffValues, endpointOf, maskHeaders, maskUrl, parseBody, shapeOf } from '../src/core/api.js';
 import { NO_FILTER, filterRequests } from '../src/core/filter.js';
 import { Session, readStack } from '../src/core/session.js';
 import { findings, summary } from '../src/core/explain.js';
@@ -108,4 +109,63 @@ test('clearing keeps the baseline for the next comparison', () => {
   s.clear();
   assert.equal(s.list().length, 0);
   assert.deepEqual(go(10, { total: 2 }).changes.values, [{ kind: 'changed', path: 'total', from: 1, to: 2 }]);
+});
+
+test('JSON is recognised in the forms servers send it', () => {
+  const J = 'application/json';
+  assert.deepEqual(parseBody(")]}',\n{\"a\":1}", J).json, { a: 1 });
+  assert.deepEqual(parseBody('{"a":1}\n{"a":2}\n', 'application/x-ndjson').json, [{ a: 1 }, { a: 2 }]);
+  assert.equal(parseBody('5', J).json, 5);
+  assert.equal(parseBody('null', J).json, null);
+  assert.equal(parseBody('5', 'text/plain').text, '5');
+  assert.deepEqual(parseBody('a=1&a=2&b=x', 'application/x-www-form-urlencoded').json, { a: ['1', '2'], b: 'x' });
+  const broken = parseBody('{"password":"p1","a":', J);
+  assert.match(broken.note, /not valid/);
+  assert.ok(!broken.text.includes('p1'));
+});
+
+test('large ids stay exact', () => {
+  const a = parseBody('{"id":9007199254740993,"n":1.5}').json, b = parseBody('{"id":9007199254740992,"n":1.5}').json;
+  assert.deepEqual(diffValues(a, b).map((c) => c.path), ['id']);
+  assert.equal(stringify(a), '{"id":9007199254740993,"n":1.5}');
+  assert.deepEqual(diffShapes(shapeOf(a), shapeOf({ id: 1, n: 1 })), []);
+});
+
+test('added, deleted and modified fields, at any depth', () => {
+  const list = diffValues({ a: 1, gone: true, deep: { x: [1, 2] } }, { a: '1', deep: { x: [1, 2, 3], y: null } });
+  assert.deepEqual(list, [
+    { kind: 'changed', path: 'a', from: 1, to: '1' }, { kind: 'added', path: 'deep.x[2]', to: 3 },
+    { kind: 'added', path: 'deep.y', to: null }, { kind: 'removed', path: 'gone', from: true }]);
+  assert.deepEqual(countChanges(list), { added: 2, removed: 1, changed: 1, cut: false });
+});
+
+test('one inserted or deleted list item is one change', () => {
+  const d = (a, b) => diffValues(a, b).map((c) => `${c.kind} ${c.path}`);
+  assert.deepEqual(d(['a', 'b', 'c'], ['new', 'a', 'b', 'c']), ['added [0]']);
+  assert.deepEqual(d([{ n: 1 }, { n: 2 }, { n: 3 }], [{ n: 1 }, { n: 3 }]), ['removed [1]']);
+  assert.deepEqual(d({ 'a.b': 1 }, { 'a.b': 2 }), ['changed ["a.b"]']);
+});
+
+test('POST is compared only with the same payload', () => {
+  const s = new Session();
+  const go = (at, q, json) => {
+    const r = req(s, at, 'POST', '/search', { reqBody: { json: { q } } });
+    s.finish(r, { status: 200, duration: 5 }); s.setResponse(r, { json }); return r;
+  };
+  go(0, 'tea', { hits: 1 });
+  assert.equal(go(10, 'milk', { hits: 9 }).changes.since, null);
+  const again = go(20, 'tea', { hits: 2 });
+  assert.equal(again.changes.values.length, 1);
+  assert.deepEqual(s.earlierCalls(again).map((r) => r.at), [10, 0]);
+});
+
+test('related requests are grouped by resource', () => {
+  const s = new Session();
+  const done = (r) => { s.finish(r, { status: 200, duration: 5 }); return r; };
+  const a = done(req(s, 0, 'GET', '/api/v2/cart')), b = done(req(s, 10, 'POST', '/api/v2/cart/items/7')), c = done(req(s, 20, 'GET', '/api/v2/cart'));
+  const d = done(req(s, 30, 'GET', '/api/v2/users/1'));
+  assert.equal(resourceOf(a), 'x.test cart');
+  assert.deepEqual(groupRequests([a, b, c, d], 'resource', s.actions).map((g) => g.requests), [[d], [a, b, c]]);
+  assert.equal(groupRequests([a, b, c, d], 'endpoint', s.actions).length, 3);
+  assert.deepEqual(writesBetween([a, b, c, d], a.at, c), [b]);
 });

@@ -1,4 +1,5 @@
 /** Plain-language descriptions, built only from recorded facts. */
+import { stringify } from './api.js';
 
 export function ms(n) {
   if (n === null || n === undefined) return '…';
@@ -60,7 +61,7 @@ export function findings(requests) {
   }
   const same = new Map();
   for (const r of requests) {
-    const k = `${r.method} ${r.url} ${JSON.stringify(r.reqBody)}`;
+    const k = `${r.method} ${r.url} ${stringify(r.reqBody)}`;
     same.set(k, [...(same.get(k) || []), r]);
   }
   for (const list of same.values()) {

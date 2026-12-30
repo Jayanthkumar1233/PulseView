@@ -40,25 +40,82 @@ export function maskJson(value) {
   return value;
 }
 
-/** Returns {json} or {text}, already masked. */
-export function parseBody(text, mime = '') {
-  if (text === undefined || text === null || text === '') return null;
-  try {
-    const json = JSON.parse(text);
-    if (json && typeof json === 'object') return { json: maskJson(json) };
-  } catch { /* not JSON */ }
-  if (/x-www-form-urlencoded/i.test(mime)) {
-    return { json: maskJson(Object.fromEntries(new URLSearchParams(text))) };
-  }
-  if (/multipart/i.test(mime)) return { text: 'Multipart body, not shown.' };
-  return { text: text.length > 20000 ? text.slice(0, 20000) + '\n… cut at 20,000 characters' : text };
+/** JSON.parse, except that integers too large for a JS number stay exact (as BigInt). */
+export function parseJson(text) {
+  if (!/\d{16}/.test(text)) return JSON.parse(text);
+  return JSON.parse(text, (_key, v, context) =>
+    (typeof v === 'number' && !Number.isSafeInteger(v) && /^-?\d+$/.test(context?.source ?? '') ? BigInt(context.source) : v));
 }
 
-const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+/** JSON.stringify that can also write the BigInts parseJson produces. */
+export function stringify(value, indent) {
+  return JSON.stringify(value, (_key, v) => (typeof v === 'bigint' ? JSON.rawJSON(String(v)) : v), indent);
+}
+
+function parseLines(text) {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return null;
+  try { return lines.map(parseJson); } catch { return null; }
+}
+
+// Prefixes servers add so that a response cannot be run as a script.
+const GUARD = /^\s*(\)\]\}',?|while\s*\(1\);|for\s*\(;;\);)\s*/;
+
+/**
+ * Reads a request or response body and masks secrets.
+ * Returns null when empty, {json, note?} when it holds data, otherwise {text, note?}.
+ */
+export function parseBody(text, mime = '') {
+  if (text === undefined || text === null || text === '') return null;
+  if (/multipart/i.test(mime)) return { text: 'Multipart body, not shown.' };
+  if (/x-www-form-urlencoded/i.test(mime) && !/^\s*[{[]/.test(text)) {
+    const form = {};
+    for (const [k, v] of new URLSearchParams(text)) form[k] = Object.hasOwn(form, k) ? [].concat(form[k], v) : v;
+    return { json: maskJson(form), note: 'Form fields.' };
+  }
+  const declared = /json/i.test(mime);
+  let problem = '';
+  try {
+    const bare = text.replace(GUARD, '');
+    const json = parseJson(bare);
+    // A bare "5" or "true" only counts as JSON when the sender says so.
+    if (declared || (json && typeof json === 'object')) {
+      return { json: maskJson(json), ...(bare !== text && { note: 'A security prefix before the JSON was skipped.' }) };
+    }
+  } catch (e) { problem = e.message; }
+  const lines = declared || /^\s*[{[]/.test(text) ? parseLines(text) : null;
+  if (lines) return { json: maskJson(lines), note: `${lines.length} JSON lines, shown as a list.` };
+  const safe = text.replace(/"([^"\\]*)"(\s*:\s*)"(?:[^"\\]|\\.)*"/g, (all, k, sep) => (SECRET.test(k) ? `"${k}"${sep}"${HIDDEN}"` : all));
+  return {
+    text: safe.length > 20000 ? safe.slice(0, 20000) + '\n… cut at 20,000 characters' : safe,
+    ...(declared && problem && { note: `Labelled as JSON, but it is not valid: ${problem}` }),
+  };
+}
+
+const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'bigint' ? 'number' : typeof v);
 const isBox = (v) => v !== null && typeof v === 'object';
 const join = (path, key) => (path ? `${path}.${key}` : key);
 
-/** Value-level differences between two JSON documents. */
+// Keys that would make a path ambiguous are quoted: a["b.c"].
+const joinKey = (path, key) => (/^[\w$-]+$/.test(key) ? join(path, key) : `${path}[${JSON.stringify(key)}]`);
+
+function same(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!isBox(a) || !isBox(b) || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => Object.hasOwn(b, k) && same(a[k], b[k]));
+}
+
+export function countChanges(list) {
+  const n = { added: 0, removed: 0, changed: 0, cut: list.length >= MAX_CHANGES };
+  for (const c of list) n[c.kind]++;
+  return n;
+}
+
+/**
+ * Added, removed and changed values between two JSON documents, at most MAX_CHANGES.
+ * Paths point into the new document, or into the old one for removed values.
+ */
 export function diffValues(before, after) {
   const out = [];
   const walk = (a, b, path) => {
@@ -77,16 +134,20 @@ export function diffValues(before, after) {
         for (const [k, x] of old) put('removed', `${path}[${id}=${k}]`, x);
         return;
       }
-      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      // Skip what is equal at both ends, so an inserted item is one change and not a shift of all the rest.
+      let start = 0, endA = a.length, endB = b.length;
+      while (start < endA && start < endB && same(a[start], b[start])) start++;
+      while (endA > start && endB > start && same(a[endA - 1], b[endB - 1])) { endA--; endB--; }
+      for (let i = start; i < Math.max(endA, endB); i++) {
         const p = `${path}[${i}]`;
-        if (i >= a.length) put('added', p, b[i]);
-        else if (i >= b.length) put('removed', p, a[i]);
+        if (i >= endA) put('added', p, b[i]);
+        else if (i >= endB) put('removed', p, a[i]);
         else walk(a[i], b[i], p);
       }
       return;
     }
-    for (const k of Object.keys(b)) if (!Object.hasOwn(a, k)) put('added', join(path, k), b[k]); else walk(a[k], b[k], join(path, k));
-    for (const k of Object.keys(a)) if (!Object.hasOwn(b, k)) put('removed', join(path, k), a[k]);
+    for (const k of Object.keys(b)) if (!Object.hasOwn(a, k)) put('added', joinKey(path, k), b[k]); else walk(a[k], b[k], joinKey(path, k));
+    for (const k of Object.keys(a)) if (!Object.hasOwn(b, k)) put('removed', joinKey(path, k), a[k]);
   };
   walk(before, after, '');
   return out;

@@ -72,6 +72,7 @@ function Recording({ session, running, onClear }) {
   const [focusId, setFocusId] = useState(null);
   const [assets, setAssets] = useState(false);
   const [filter, setFilter] = useState(NO_FILTER);
+  const [groupBy, setGroupBy] = useState('');
   const scroller = useRef(null);
   const listTop = useRef(0);
 
@@ -99,7 +100,7 @@ function Recording({ session, running, onClear }) {
       <div id="view" role="tabpanel" ref={scroller}>
         {selected ? <Detail key={selected.id} r={selected} session={session} onBack={back} />
           : view === 'story' ? <Story steps={steps} background={background} dropped={session.dropped} focusId={focusId} onSelect={onSelect} />
-            : view === 'requests' ? <Requests session={session} requests={filtered} total={requests.length} filter={filter} setFilter={setFilter} onSelect={onSelect} />
+            : view === 'requests' ? <Requests session={session} requests={filtered} total={requests.length} filter={filter} setFilter={setFilter} groupBy={groupBy} setGroupBy={setGroupBy} onSelect={onSelect} />
               : <Endpoints session={session} assets={assets} onSelect={onSelect} />}
       </div>
     </div>

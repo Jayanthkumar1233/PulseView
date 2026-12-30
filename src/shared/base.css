@@ -2,7 +2,7 @@
   color-scheme: light dark;
   --surface: #fff; --raised: #f5f6f7; --ink: #191919; --ink-2: #666; --grid: #e7e7e7; --axis: #c2c2c2;
   --get: #257de0; --post: #f47230; --put: #00b894;
-  --critical: #dc3c3d; --critical-ink: #b3261e; --warning: #fbb315;
+  --added: #0aac23; --critical: #dc3c3d; --critical-ink: #b3261e; --warning: #fbb315;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {

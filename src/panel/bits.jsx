@@ -31,8 +31,8 @@ export function ChangeList({ values, limit }) {
     <>
       <ul className="changes">
         {shown.map((c) => (
-          <li key={c.kind + c.path}>
-            <span className="sign">{{ added: '+', removed: '−', changed: '~' }[c.kind]}</span><b>{c.path}</b>{' '}
+          <li key={c.kind + c.path} className={c.kind}>
+            <span className="sign" title={{ added: 'Added', removed: 'Deleted', changed: 'Modified' }[c.kind]}>{{ added: '+', removed: '−', changed: '~' }[c.kind]}</span><b>{c.path}</b>{' '}
             {c.kind !== 'added' && <span className="from">{valueText(c.from)}</span>}
             {c.kind === 'changed' && ' → '}
             {c.kind !== 'removed' && valueText(c.to)}

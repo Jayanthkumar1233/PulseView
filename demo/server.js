@@ -52,7 +52,29 @@ query.onclick = () => fetch('/api/products?q=tea&page=2');
 const FRAME = `<!doctype html><meta charset="utf-8"><title>Widget</title><button id="pay">Pay in iframe</button>
 <script>pay.onclick = async () => { await fetch('/api/pay', { method: 'POST', body: '{"amount":5}' }); };</script>`;
 
+// JSON in the forms real servers send it. The profile changes on every read.
+const DATA = `<!doctype html><meta charset="utf-8"><title>Data lab</title><h1>Data lab</h1>
+<button id="read">Read profile</button><button id="save1">Save blue</button><button id="save2">Save green</button>
+<button id="lines">JSON lines</button><button id="guard">Guarded JSON</button><button id="bad">Broken JSON</button>
+<script>
+const put = (theme, extra) => fetch('/api/v1/profile/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme, ...extra }) });
+read.onclick = () => fetch('/api/v1/profile');
+save1.onclick = () => put('blue', { beta: true });
+save2.onclick = () => put('green', { size: 12 });
+for (const id of ['lines', 'guard', 'bad']) document.getElementById(id).onclick = () => fetch('/api/' + id);
+</script>`;
+const PROFILES = [
+  '{"id":9007199254740993,"name":"Ada","city":"London","tags":["b","c"]}',
+  '{"id":9007199254740992,"name":"Ada L","tags":["a","b","c"],"plan":{"tier":"pro"}}',
+];
+const RAW = {
+  '/api/lines': ['application/x-ndjson', '{"n":1}\n{"n":2}\n'],
+  '/api/guard': ['application/json', ")]}',\n{\"safe\":true}"],
+  '/api/bad': ['application/json', '{"password":"leak-me","open":'],
+};
+
 export function createDemo() {
+  let reads = 0;
   const cart = { total: 0, items: [] };
   const routes = {
     'GET /api/cart': () => [60, cart],
@@ -72,13 +94,16 @@ export function createDemo() {
     'PUT /api/broken': () => [40, { error: 'Something broke' }, 500],
     'GET /api/from-worker': () => [40, { ok: true }],
     'POST /api/pay': () => [120, { paid: 5 }],
+    'PUT /api/v1/profile/settings': (b) => [40, { saved: b.theme }],
     'GET /api/notifications': () => [25, { unread: 0 }],
   };
   return http.createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
-    const pages = { '/lab': LAB, '/frame': FRAME };
+    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA };
     if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
+    const raw = path === '/api/v1/profile' ? ['application/json', PROFILES[Math.min(reads++, 1)]] : RAW[path];
+    if (raw) { res.writeHead(200, { 'content-type': raw[0] }).end(raw[1]); return; }
     if (path === '/worker.js') { res.setHeader('content-type', 'text/javascript'); res.end("onmessage = () => fetch('/api/from-worker');"); return; }
     if (path === '/api/old') { res.writeHead(302, { location: '/api/products' }).end(); return; }
     if (path === '/strict') { // no eval, no inline handlers allowed beyond the nonce

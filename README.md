@@ -16,7 +16,8 @@ close and reopen DevTools.
 - **Beside the page:** click the PulseView icon, then **Open beside the page**. It follows the active tab.
 
 Run `npm run demo` and open http://localhost:4173 for a page to try it on. http://localhost:4173/lab has harder cases:
-a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe.
+a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe. http://localhost:4173/data
+has JSON that changes between calls.
 
 ## What it shows
 
@@ -24,6 +25,8 @@ a slow request, a server error, a redirect, a large upload, a worker and a cross
 - **Story:** each action, the requests it caused, and the values that changed.
 - **Requests:** URL, method, status, duration and cause, filtered by text, method, status or speed. The chart follows the
   filter. Select a request for its query, headers, bodies, size and timing.
+- **Compare:** inside a request, pick any earlier call to the same endpoint and see the added, deleted and modified fields
+  of its response or payload.
 - **API:** response fields that appeared, vanished or changed type, and duration per endpoint.
 
 ## How a request is linked to an action
@@ -38,6 +41,15 @@ a slow request, a server error, a redirect, a large upload, a worker and a cross
 `src/core/hook.js` runs event listeners inside functions whose names spell an action id. Chrome keeps those names in its
 async stack traces, and `src/core/session.js` reads them back.
 
+## How JSON is compared
+
+- A response is compared with the last one that had the same input: the same URL and, for POST and PUT, the same payload.
+- List items are matched by `id`, `_id`, `uuid`, `key` or `slug` when every item has a unique one. Otherwise by position,
+  after skipping what is equal at both ends.
+- Whole numbers of any size are compared exactly.
+- "By resource" groups `/api/v2/cart` with `/api/v2/cart/items/7`, using the first meaningful part of the path.
+- "In between" lists writes to the same resource between two reads. That is a hint, not proof of the cause.
+
 ## Limits
 
 - Only GET, POST and PUT are recorded. Change `METHODS` in `src/core/recorder.js` to add more.
@@ -46,6 +58,8 @@ async stack traces, and `src/core/session.js` reads them back.
 - Chrome shows a debugging bar while recording. That is required for reading responses and stacks.
 - Secrets are hidden by field name (password, token and similar). Other sensitive data is shown as sent.
 - A tab is recorded by one panel at a time. Starting in a second panel stops the first.
+- Comparisons list at most 200 changes. Response bodies are kept up to about 60 million characters in total, then the
+  oldest are dropped.
 - The recording lives in the panel's memory and is gone when the panel closes.
 
 ## Files

@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
-import { CONFIDENCE, actionTitle, contractText, ms } from '../core/explain.js';
-import { ChangeList, Duration, MethodKey, Status, bytes, clock } from './bits.jsx';
+import { stringify } from '../core/api.js';
+import { CONFIDENCE, actionTitle, ms } from '../core/explain.js';
+import { Compare } from './Compare.jsx';
+import { Duration, MethodKey, Status, bytes, clock } from './bits.jsx';
 
 const MAX = 60000;
 
@@ -27,6 +29,7 @@ export function Detail({ r, session, onBack }) {
         {r.size !== undefined && <><dt>Transferred</dt><dd>{bytes(r.size)}</dd></>}
       </dl>
       <Query url={r.url} />
+      <Compare r={r} session={session} />
       {r.frames.length > 0 && (
         <section>
           <h3>Code that sent it</h3>
@@ -35,7 +38,6 @@ export function Detail({ r, session, onBack }) {
           </ol>
         </section>
       )}
-      {r.changes && <Changes r={r} />}
       {r.method !== 'GET' && <Body title="Request body" body={r.reqBody} note={r.reqBodyNote} />}
       <Body title="Response" body={r.resBody} note={r.state === 'pending' ? 'Waiting.' : r.resBodyNote} />
       <section>
@@ -43,20 +45,6 @@ export function Detail({ r, session, onBack }) {
         <Headers title="Response headers" headers={r.resHeaders} />
       </section>
     </div>
-  );
-}
-
-function Changes({ r }) {
-  const { contract, values, since } = r.changes;
-  return (
-    <section>
-      <h3>What changed</h3>
-      {contract.length > 0 && <ul className="log">{contract.map((x) => <li key={x.kind + x.path}>Shape: {contractText(x)}</li>)}</ul>}
-      {values.length > 0
-        ? <><p>Compared with the response at {clock(since)}:</p><ChangeList values={values} limit={20} /></>
-        : <p className="dim">{since ? `Same values as the response at ${clock(since)}.`
-          : r.method === 'GET' ? 'First response from this URL, so there is nothing to compare it with.' : 'Values are only compared for GET.'}</p>}
-    </section>
   );
 }
 
@@ -74,10 +62,10 @@ function Query({ url }) {
 function Body({ title, body, note }) {
   const text = useMemo(() => {
     if (!body) return null;
-    const s = 'json' in body ? JSON.stringify(body.json, null, 2) : body.text;
+    const s = 'json' in body ? stringify(body.json, 2) : body.text;
     return s.length > MAX ? s.slice(0, MAX) + '\n… cut at 60,000 characters' : s;
   }, [body]);
-  return <section><h3>{title}</h3>{text !== null ? <pre tabIndex={0}>{text}</pre> : <p className="dim">{note || 'Empty.'}</p>}</section>;
+  return <section><h3>{title}</h3>{body?.note && <p className="dim lead">{body.note}</p>}{text !== null ? <pre tabIndex={0}>{text}</pre> : <p className="dim">{note || 'Empty.'}</p>}</section>;
 }
 
 function Headers({ title, headers }) {

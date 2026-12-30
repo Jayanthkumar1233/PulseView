@@ -33,12 +33,12 @@ html, body { height: 100%; }
 #tabs label { align-self: center; color: var(--ink-2); display: flex; gap: 5px; align-items: center; }
 #filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 9px 14px; }
 #filters input { flex: 1; min-width: 150px; padding: 5px 9px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); }
-#filters select { font: inherit; color: inherit; padding: 5px 6px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); }
+#filters select, .pick select { font: inherit; color: inherit; padding: 5px 6px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); }
 #filters .count { align-self: center; }
 #filters .more { margin: 0; align-self: center; }
-#methods { display: flex; gap: 4px; }
-#methods button { padding: 5px 9px; border-radius: 6px; border: 1px solid var(--axis); color: var(--ink-2); }
-#methods button[aria-pressed=true] { color: var(--ink); background: var(--raised); }
+#methods, .pick span { display: flex; gap: 4px; }
+#methods button, .pick button { padding: 5px 9px; border-radius: 6px; border: 1px solid var(--axis); color: var(--ink-2); }
+#methods button[aria-pressed=true], .pick button[aria-pressed=true] { color: var(--ink); background: var(--raised); }
 #methods button[aria-pressed=false] { text-decoration: line-through; }
 #view { flex: 1; overflow: auto; padding-bottom: 24px; }
 .empty { padding: 28px 14px; color: var(--ink-2); max-width: 420px; }
@@ -121,3 +121,15 @@ html, body { height: 100%; }
 .lead { margin-bottom: 8px; }
 .ep .ticks { margin: 0 6px; }
 .headers { grid-template-columns: minmax(90px, 1fr) 2fr; }
+.pick { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 4px 0 8px; }
+.pick label { min-width: 0; color: var(--ink-2); }
+.pick select { max-width: 260px; color: var(--ink); }
+.counts { font-weight: 600; }
+.changes li { padding-left: 6px; border-left: 3px solid var(--axis); margin-top: 2px; }
+.changes li.added { border-color: var(--added); }
+.changes li.removed { border-color: var(--critical); }
+.changes li.changed { border-color: var(--warning); }
+.rows .group th { position: static; width: auto; padding: 12px 14px 5px; color: var(--ink); font-weight: 650; }
+.rows .group button { max-width: 100%; overflow-wrap: anywhere; }
+.rows .group .dim { font-weight: 400; }
+section > .log { margin-bottom: 4px; } section > .counts + .changes ~ .lead { margin-top: 10px; }

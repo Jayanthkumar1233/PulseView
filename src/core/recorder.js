@@ -218,10 +218,11 @@ export class Recorder {
     if (!/json|text|xml|javascript/i.test(r.mime || '')) { r.resBodyNote = `Not shown (${r.mime || 'unknown type'}).`; return; }
     if (encodedDataLength > MAX_BODY) { r.resBodyNote = 'Larger than 2 MB, not recorded.'; return; }
     try {
-      const { body, base64Encoded } = await this.send('Network.getResponseBody', { requestId }, source);
-      if (base64Encoded) r.resBodyNote = 'Binary, not shown.';
-      else if (body.length > MAX_BODY) r.resBodyNote = 'Larger than 2 MB, not recorded.';
-      else this.session.setResponse(r, parseBody(body, r.mime));
+      const res = await this.send('Network.getResponseBody', { requestId }, source);
+      // Chrome encodes types it does not know as text, such as JSON lines. The type was checked above.
+      const body = res.base64Encoded ? new TextDecoder().decode(Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0))) : res.body;
+      if (body.length > MAX_BODY) r.resBodyNote = 'Larger than 2 MB, not recorded.';
+      else this.session.setResponse(r, parseBody(body, r.mime), body.length);
     } catch {
       r.resBodyNote = 'Chrome had already discarded this body.';
     }
