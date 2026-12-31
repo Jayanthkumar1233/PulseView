@@ -1,7 +1,9 @@
 # PulseView: the complete guide
 
 Read this from top to bottom and you will know what PulseView is, how it works, how it was built and how to explain it to
-someone else. Technical words are explained in [section 10](#10-words-used-here).
+someone else. Technical words are explained in [section 11](#11-words-used-here).
+
+This guide describes version 1.5.0, last updated on 31 December 2026.
 
 1. [What it is, in one minute](#1-what-it-is-in-one-minute)
 2. [The problem it solves](#2-the-problem-it-solves)
@@ -12,7 +14,8 @@ someone else. Technical words are explained in [section 10](#10-words-used-here)
 7. [Hard problems and how they were solved](#7-hard-problems-and-how-they-were-solved)
 8. [How it is tested](#8-how-it-is-tested)
 9. [Interviews: demo and questions](#9-interviews-demo-and-questions)
-10. [Words used here](#10-words-used-here)
+10. [Versions, and how to release the next one](#10-versions-and-how-to-release-the-next-one)
+11. [Words used here](#11-words-used-here)
 
 ---
 
@@ -44,14 +47,32 @@ all together. A developer then has to guess:
 
 ## 3. Install it and try it
 
+The quick way, without building: download the zip from the
+[latest release](https://github.com/Jayanthkumar1233/PulseView/releases/latest), extract it, and choose that folder in step 2.
+
 1. In the project folder run `npm install`, then `npm run build`. This creates the `dist` folder.
 2. Open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and choose `dist`. Not the project
    folder: Chrome would say the extension is missing or invalid.
 3. Click the PulseView icon and **Open beside the page**, or press F12 and choose the PulseView tab.
 4. Press **Open a sample** to look around, or **Reload page and record** to record the page you are on.
-   **Light recording** works without Chrome's debugging bar, but shows only method, address, status and time.
 
 After changing the code: build again, then press the reload icon on the extension's card and reopen the panel.
+
+### Normal or light recording?
+
+| | Normal | Light |
+|---|---|---|
+| Chrome API | `chrome.debugger` | `chrome.webRequest` |
+| Method, address, status, time | Yes | Yes |
+| Clicks, and which requests they caused | Yes | No |
+| Headers, bodies, send again, mocks | Yes | No |
+| Debugging bar | Shown | Not shown |
+| Access | Works at once | Chrome asks you to allow the site first |
+
+Use the normal one unless the bar is in the way. If your API is on another host than the page, add that host in **Settings**
+under **Light recording** before you start.
+
+### Practice pages
 
 For practice pages run `npm run demo` and open http://localhost:4173. The most useful ones:
 
@@ -74,7 +95,8 @@ For practice pages run `npm run demo` and open http://localhost:4173. The most u
 - **API:** contract drift, all endpoints with your own time limits, and exports to TypeScript, OpenAPI and Postman.
 - **Dashboard:** a health score with the reason for every lost point, advice, and comparison with an earlier recording.
 
-**Sharing:** the **Save file** button writes the whole recording to a file. A colleague opens it on the start page.
+**Sharing:** the **Save file** button writes the whole recording to a file. A colleague opens it on the start
+page with **Open the file**. Passwords and tokens are hidden in the file, but other data is not, so check who you send it to.
 
 **Saving:** recordings are saved on your computer about once a second. The latest 5,000 requests are kept, over all
 recordings together. Find them under **Saved recordings** on the start page.
@@ -133,16 +155,39 @@ That goes wrong when a timer happens to fire just then. A call stack does not ha
 - **Contract drift:** the names and types of the fields are remembered per method, route and status. Missing or retyped
   fields are breaking, new ones are not.
 
+### How a light recording works
+
+`light.js` listens to Chrome's `webRequest` events: a request began, its headers came, it was redirected, it finished or it
+failed. From these it knows the method, address, status and time. Of the headers it reads only the content type. It hands
+the requests to the same `session.js`, so the list, Speed and Graphs work as usual. There is no call stack, so nothing can
+be proven, and PulseView does not guess: it shows no clicks at all.
+
+Chrome lets it see only the sites you allowed. You can take that back in Settings.
+
+### How the charts are made
+
+No chart library is used, neither Chart.js nor D3.js.
+
+| Chart | Made with | File |
+|---|---|---|
+| Pulse chart, the last 60 seconds | Canvas, because it moves all the time | `src/panel/pulse-chart.js` |
+| Columns, waterfall, latency, traffic map | HTML and CSS, so each bar can be a real button | `src/panel/Graphs.jsx` |
+| Lines of the flow graph, ring of the health score | SVG | `src/panel/Flow.jsx`, `src/panel/Dashboard.jsx` |
+
+The numbers behind them come from `src/core/stats.js`. Durations use one logarithmic scale, from 10 ms to 10 s, so that fast
+and slow requests both stay visible.
+
 ### Privacy
 
 - Passwords, tokens, cookies and similar fields are replaced by `[hidden]` before anything is shown or saved.
-- Nothing leaves the computer. The only exception is "Ask Claude to explain", which is off by default, shows the exact text
-  first and sends it only when you press Send.
+- PulseView sends nothing away by itself. The only feature that can is "Ask Claude to explain", which is off by default,
+  shows the exact text first and sends it only when you press Send.
+- Files and copies are made only when you press their button. What you do with them is up to you.
 - The full statement is in [PRIVACY.md](../PRIVACY.md).
 
 ## 6. What we built, phase by phase
 
-Each phase had its own branch, was tested, and was merged into `main` with a tag. To see the project as it was, for example,
+Phases 1 and 2 were built together. From then on each phase was tested and merged into `main` with its own tag. To see the project as it was, for example,
 after phase 5: `git checkout phase-5`, and `git switch main` to return.
 
 | Phase | What was added | Why |
@@ -213,7 +258,8 @@ matched by their id instead.
 - HEAD and OPTIONS requests are not recorded.
 - A light recording cannot see clicks, bodies or headers, or requests to hosts you did not allow.
 - Some ways of scheduling code break the proof. Those links say "likely".
-- Recording slows the page. In the speed test, a click that sends 20 requests took roughly 50 to 100 ms longer.
+- Recording slows the page. In the speed test, a click that sends 20 requests took about 50 to 120 ms longer, in six runs
+  on one computer.
 - Speed is measured in your own browser. It is not a load test.
 - "Ask Claude to explain" was tested with a simulated answer, not with the real service.
 
@@ -244,8 +290,12 @@ say "first" or "only": nobody can check every extension.)
 `devtools.network` works only while DevTools is open. The price is the debugging bar. For when that is in the way, there is a
 light recording that does use `webRequest`.
 
-**Did you use Chart.js or D3.js?** No. The charts are written by hand with Canvas, SVG and CSS. They stay quick with 5,000
-requests and all share one selection.
+**Did you use Chart.js or D3.js?** No. The charts are written by hand with Canvas, SVG, HTML and CSS. They are tested with 5,000
+requests, and the graphs share one selection with the list. A library would make the extension bigger without adding
+anything it needs. [Section 5](#how-the-charts-are-made) says which chart uses what.
+
+**Why not use `webRequest` for everything?** The proof would be gone. It cannot say which click caused a request, and that is
+the main point of PulseView.
 
 **What if someone sends you a harmful recording file?** Nothing in it is trusted. Each field is checked and rebuilt, unknown
 ones are left out, and secrets are hidden again. It is only shown, never run.
@@ -265,7 +315,46 @@ searches for secrets that must not appear.
 **Did you use AI?** Say yes. The project was built with Claude Code, and the commits say so. Explain what you decided: the
 idea, the phases, what to accept and what to change. Then show that you understand the code, starting with section 5.
 
-## 10. Words used here
+## 10. Versions, and how to release the next one
+
+### Where things stand
+
+| Version | Phase | On GitHub |
+|---|---|---|
+| 1.4.0 | 10 | Release `v1.4.0` with a zip |
+| 1.5.0 | 11 | Release `v1.5.0` with a zip, the latest |
+
+Earlier versions have only their phase tag. All phases so far are merged into `main`. The code and the releases are at
+https://github.com/Jayanthkumar1233/PulseView.
+
+**Changed in 1.5.0:** PATCH and DELETE are recorded, recordings can be saved as files, there is a light recording, and
+requests are no longer called duplicates when their bodies were not recorded. It added the `webRequest` permission.
+
+### Steps for the next version
+
+The example is phase 12, version 1.6.0. Replace the numbers with yours.
+
+1. Start a branch: `git switch -c phase-12`. Make the change and commit it.
+2. Change the version in `package.json` and `public/manifest.json`. They must be the same, or packaging stops. Then run
+   `npm install`, which updates `package-lock.json`, and commit.
+3. Update this guide and the README.
+4. Test: `npm test`, `npm run e2e` and `npm run test:fullstack`.
+5. Merge: `git switch main`, then `git merge --ff-only phase-12`.
+6. Tag: `git tag phase-12` and `git tag v1.6.0`.
+7. Push: `git push origin main refs/tags/phase-12 refs/tags/v1.6.0`.
+8. Package: `npm run package` writes `release/pulseview-1.6.0.zip`.
+9. Release: `gh release create v1.6.0 release/pulseview-1.6.0.zip --verify-tag --title "PulseView 1.6.0" --generate-notes`.
+
+**If Git says "src refspec phase-12 matches more than one":** the branch and the tag have the same name. Write the tag's full
+name, `refs/tags/phase-12`, as in step 7.
+
+**To update your installed copy:** if you loaded `dist`, build and press the reload icon on the extension's card. If you
+loaded an extracted zip, replace the files in that same folder and press reload. Do not remove the extension first: that
+also deletes its saved recordings and settings.
+
+To publish in the Chrome Web Store, see [PUBLISHING.md](PUBLISHING.md).
+
+## 11. Words used here
 
 | Word | Meaning |
 |---|---|
@@ -277,6 +366,8 @@ idea, the phases, what to accept and what to change. Then show that you understa
 | `await` | Lets code wait for an answer without blocking the page |
 | Manifest V3 | The current rules and format for Chrome extensions |
 | Chrome DevTools Protocol | The way DevTools and tools like this one talk to Chrome |
+| `chrome.debugger` | Lets an extension use that protocol. Chrome shows a bar while it is in use |
+| `chrome.webRequest` | Tells an extension about requests, but not their answers' content |
 | Side panel | The area beside the page where an extension can show its interface |
 | Median (p50) | The middle value: half of the calls were faster |
 | p95 | 95% of the calls were at least this fast |
@@ -286,4 +377,6 @@ idea, the phases, what to accept and what to change. Then show that you understa
 | Mock | A made-up answer, used in place of the server's |
 | IndexedDB | A database inside the browser |
 | HAR | A standard file format for recorded requests |
+| Canvas, SVG | Two ways to draw in a web page: as pixels, or as shapes |
+| Tag, release | A name for one commit, and a page on GitHub with a download for it |
 | CSP | Rules a website sets about which scripts may run |

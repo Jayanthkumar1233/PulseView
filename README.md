@@ -2,6 +2,8 @@
 
 **One click. Every request behind it, explained.** A Chrome extension for developers of web apps.
 
+**[Download the latest version](https://github.com/Jayanthkumar1233/PulseView/releases/latest)** · [See it in two minutes](#see-it-in-two-minutes) · Needs Chrome 125 or newer
+
 ![The flow of one click: requests, the values passed between them, and what decided the wait](docs/images/flow.png)
 
 ## What makes it different
@@ -28,6 +30,12 @@ PulseView answers harder questions, and says how sure it is.
 
 To look around without a website, choose **Open a sample** on the start page.
 
+## New in 1.5.0
+
+- **PATCH and DELETE** are recorded, along with GET, POST and PUT.
+- **Recording files:** save a recording and open it in another PulseView.
+- **Light recording:** no debugging bar, for when you only need the method, address, status and time.
+
 ## How it works
 
 ```mermaid
@@ -51,7 +59,9 @@ flowchart LR
 
 - **Manifest V3, React 19, Vite.** No server and no analytics. Runtime dependencies are React and, only for the optional
   explanations, Anthropic's SDK.
-- **Private by design.** Recordings stay on your computer, and secrets are hidden before they are saved.
+- **Charts without a library.** They are written by hand with Canvas, SVG, HTML and CSS, not Chart.js or D3.js.
+- **Private by design.** Recordings stay on your computer unless you share them or turn on the optional explanations by
+  Claude. Secrets are hidden before anything is saved.
 - **Tested in a real Chrome**, against its own labs and a React + Spring Boot app, with 5,000 requests for speed.
 
 - [The complete guide](docs/PROJECT-GUIDE.md): how it works and how it was built, step by step
@@ -61,7 +71,8 @@ flowchart LR
 
 ## See it in two minutes
 
-1. Get the extension folder: extract `pulseview-<version>.zip` from a release, or build it as described under Set up.
+1. Get the extension folder: extract `pulseview-<version>.zip` from the
+   [latest release](https://github.com/Jayanthkumar1233/PulseView/releases/latest), or build it as described under Set up.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder.
 3. Click the PulseView icon, **Open beside the page**, then **Open a sample**. Every screen is filled with example data, and
    nothing is recorded. To record for real, open any website and choose **Reload page and record**.
@@ -78,6 +89,23 @@ close and reopen DevTools.
 
 - **DevTools:** press F12 and choose the PulseView tab. It stays on the tab DevTools belongs to.
 - **Beside the page:** click the PulseView icon, then **Open beside the page**. It follows the active tab.
+
+## Choose how to record
+
+| | Normal recording | Light recording |
+|---|---|---|
+| Start it with | **Reload page and record** | **Light recording** |
+| Method, address, status, time | Yes | Yes |
+| Clicks, and which requests they caused | Yes | No |
+| Headers and bodies | Yes | No |
+| Edit and send again, mock or delay | Yes | No |
+| Chrome's debugging bar | Shown | Not shown |
+| Access | Works at once | Chrome asks you to allow the site first |
+
+A light recording sees requests to the page's own host. If your API is on another host, add it in **Settings** under
+**Light recording** before you start.
+
+## Try it on the demo pages
 
 Run `npm run demo` and open http://localhost:4173 for a page to try it on. http://localhost:4173/lab has harder cases:
 a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe. http://localhost:4173/data
@@ -96,8 +124,8 @@ that changes at the press of a button, GraphQL and a WebSocket.
   "sent right after", and the thick chain decided how long the user waited.
 - **What could be better:** needless waits, N+1 calls (5 or more to one route from one action), duplicates within a
   second, and steady polling whose answer never changes.
-- **Save file:** the whole recording, for a colleague to open in their PulseView with **Open the file**. Secrets stay hidden,
-  and the file is checked and masked again when it is opened.
+- **Save file:** the whole recording, for a colleague to open in their PulseView with **Open the file**. Passwords and
+  tokens stay hidden, but other data does not, so check who you send it to. A file is checked and masked again when opened.
 - **Light recording:** no debugging bar. It shows only the method, address, status and time of requests to the sites you allow.
 - **Compared with your last recording:** what the same actions do differently after **Record again**.
 - **Take it with you:** a Playwright test, or one action as Markdown, a web page or a HAR file. Hidden values stay hidden.
@@ -189,7 +217,8 @@ A normal recording uses `chrome.debugger`, because the proof and the response co
 - Chrome shows a debugging bar while recording. That is required for reading responses and stacks. A light recording has no
   bar, but no clicks, bodies, headers or proof either.
 - Secrets are hidden by field name (password, token and similar). Hide more in Settings. See [PRIVACY.md](PRIVACY.md).
-- Recording slows the page a little. In the load test, a click that sends 20 requests took 40 to 85 ms longer.
+- Recording slows the page a little. In six runs of the load test on one computer, a click that sends 20
+  requests took about 50 to 120 ms longer.
 - A tab is recorded by one panel at a time. Starting in a second panel stops the first.
 - Comparisons list at most 200 changes. Response bodies are kept up to about 60 million characters in total, then the
   oldest are dropped.
@@ -216,6 +245,12 @@ bundled under the SIL Open Font License, so no font is loaded from the internet.
 | `src/shared/useInspectedTab.js` | Works out which tab is being inspected |
 | `src/background.js` | Allows one recorder per tab, and cleans up when a panel closes |
 | `src/core/` | Capture, attribution, comparison and wording. No React |
+| `src/core/recorder.js` | Normal recordings, with `chrome.debugger` |
+| `src/core/light.js` | Light recordings, with `chrome.webRequest` |
+| `src/core/file.js` | Saves recordings as files, and checks the ones you open |
+| `src/panel/pulse-chart.js`, `src/panel/Graphs.jsx` | The live chart and the Graphs tab |
+| `demo/`, `examples/fullstack/` | Pages to try it on, and the React and Spring Boot app used in tests |
+| `tests/` | Logic tests, and tests in a real Chrome |
 
 Keep `minify: false` in `vite.config.js`: tracing depends on function names.
 
