@@ -1,6 +1,6 @@
 /** Requests that need not have been sent. Pure functions. */
 import { stringify } from './api.js';
-import { endpointName, ms, plural } from './explain.js';
+import { endpointName, inputKnown, ms, plural } from './explain.js';
 
 const name = (r) => `${r.method} ${endpointName(r)}`;
 const inputs = new WeakMap(); // request body -> its text, so long lists are not written out again and again
@@ -13,7 +13,7 @@ function inputOf(r) {
 /** The same method, address and body again within a second. */
 export function duplicates(requests) {
   const out = [];
-  for (const calls of Map.groupBy(requests.filter((r) => !r.mainDocument && !r.replayed), inputOf).values()) {
+  for (const calls of Map.groupBy(requests.filter((r) => !r.mainDocument && !r.replayed && inputKnown(r)), inputOf).values()) {
     const again = calls.filter((r, i) => i > 0 && r.at - calls[i - 1].at < 1000);
     if (!again.length) continue;
     const [r] = again;
@@ -24,6 +24,7 @@ export function duplicates(requests) {
       title: `${name(r)} was sent ${again.length + 1} times within a second`,
       detail: r.method === 'GET'
         ? 'The address is identical and nothing was saved in between. Share one result, or cancel the earlier request. React’s StrictMode also does this, in development only.'
+        : r.method === 'DELETE' ? 'The second one has nothing left to delete, and often fails with 404. Disable the button while the request runs.'
         : 'The same data was sent again, so it may be saved twice. Disable the button while the request runs, or ignore repeats on the server.',
     });
   }

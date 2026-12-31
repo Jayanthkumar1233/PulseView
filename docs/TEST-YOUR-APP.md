@@ -7,6 +7,8 @@
 | Do this | PulseView should show |
 |---|---|
 | Click something that loads data | The click, its GET, and "Link: proven" |
+| Delete something | The DELETE, then the refresh |
+| Choose **Light recording** and allow the site | Requests with status and time, and no debugging bar. If your API is on another host, add it in Settings first |
 | Save or create something | The POST or PUT, then the refresh, and which values changed |
 | Submit a form with a missing field | Which field stopped it, from the browser or the server |
 | Sign in with a wrong password | 401 with the server's message, and no password anywhere |

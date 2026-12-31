@@ -8,6 +8,7 @@ export const DEFAULTS = {
   hiddenFields: '', // extra field names to hide
   blockedSites: '', // sites never to record
   save: true, // keep recordings on this computer after the panel closes
+  lightHosts: '', // hosts of the page's API, for light recordings
   follow: false, // move the recording along when the user changes tabs
   ai: false, // offer to send a masked failure to Claude for an explanation
   fastMs: 200, // responses under this are fast

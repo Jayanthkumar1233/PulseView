@@ -2,6 +2,9 @@ import { startTransition, useCallback, useEffect, useReducer, useRef, useState }
 import { Recorder } from '../core/recorder.js';
 import { setPrivacy } from '../core/api.js';
 import { sampleSession } from '../core/demo.js';
+import { MAX_FILE, fromFile, toFile } from '../core/file.js';
+import { LightRecorder, accessFor } from '../core/light.js';
+import { download } from './download.js';
 import { deleteRecording, loadRecording, loadShapes, save } from '../core/store.js';
 import { isBlocked, words } from '../shared/settings.js';
 import { Session } from '../core/session.js';
@@ -72,7 +75,18 @@ export function useRecording(settings) {
     port.current.postMessage({ tabId });
   }, []);
 
-  const start = useCallback(async (tab, reload) => {
+  /** Chrome asks the user once per site. Must be called straight from a click. */
+  const allowed = useCallback(async (tab) => {
+    const access = accessFor(tab.url, words(current.current.lightHosts));
+    let ok = false;
+    try { ok = !!access && await chrome.permissions.request(access); } catch (e) { console.warn('PulseView:', e.message); }
+    if (!ok) setState((s) => ({ ...s, message: 'A light recording needs access to this site. Try again and choose Allow, or record in the normal way.' }));
+    return ok && access.origins;
+  }, []);
+
+  const start = useCallback(async (tab, reload, light = false) => {
+    const origins = light && await allowed(tab);
+    if (light && !origins) return;
     await live.current?.stop();
     await saver.current?.flush();
     saver.current = null;
@@ -82,7 +96,8 @@ export function useRecording(settings) {
     const session = new Session(), startedAt = Date.now();
     const keep = current.current.save && !tab.incognito;
     if (keep) session.shapes = await loadShapes().catch(() => new Map());
-    const recorder = new Recorder(tab.id, session, {
+    const Kind = light ? LightRecorder : Recorder;
+    const recorder = new Kind(tab.id, session, {
       change: changed,
       stop: (reason) => {
         if (live.current !== recorder) return;
@@ -97,7 +112,7 @@ export function useRecording(settings) {
         }[reason] || '';
         setState((s) => ({ ...s, recorder: null, message }));
       },
-    }, () => ({ bodies: current.current.bodies, blocked: (url) => isBlocked(url, current.current) }));
+    }, () => ({ bodies: current.current.bodies, blocked: (url) => isBlocked(url, current.current) }), origins);
     live.current = recorder;
     if (keep) saver.current = new Saver(session, { origin, title: tab.title || origin, startedAt }, (e) => { saver.current = null; setState((s) => ({ ...s, message: `This recording is no longer being saved: ${e.message}` })); });
     show({ session, last, origin, title: tab.title, kind: 'live', tabId: tab.id, recorder, startedAt });
@@ -113,7 +128,7 @@ export function useRecording(settings) {
           : `Could not start: ${e.message}`,
       });
     }
-  }, [changed, claim, show]);
+  }, [allowed, changed, claim, show]);
 
   const leaveCurrent = useCallback(async () => { await live.current?.stop(); await saver.current?.flush(); saver.current = null; }, []);
   const stop = useCallback(() => live.current?.stop(), []);
@@ -134,6 +149,25 @@ export function useRecording(settings) {
     show({ ...sampleSession(), title: 'Sample shop', kind: 'sample', startedAt: Date.now() });
   }, [leaveCurrent, show]);
 
+  /** Opens a recording that someone saved as a file. It is only shown, not saved. */
+  const openFile = useCallback(async (file) => {
+    try {
+      if (file.size > MAX_FILE) throw new Error('This file is larger than 100 MB.');
+      const data = fromFile(await file.text());
+      await leaveCurrent();
+      const { origin, title, startedAt } = data.recording;
+      show({ session: Session.restore(data), origin, title, startedAt, kind: 'file' });
+    } catch (e) { setState((s) => ({ ...s, message: e.message })); }
+  }, [leaveCurrent, show]);
+
+  const saveFile = useCallback((title) => {
+    const { session, origin, startedAt } = shown.current;
+    download(`${(title || 'recording').slice(0, 50)}.pulseview.json`, toFile(session, { origin, title, startedAt }));
+    const message = 'Saved as a file. Passwords and tokens are hidden in it, but other data is not, so check who you send it to.';
+    setState((s) => ({ ...s, message }));
+    setTimeout(() => setState((s) => (s.message === message ? { ...s, message: '' } : s)), 10000);
+  }, []);
+
   /** Chooses what to compare with: a saved recording. */
   const compareWith = useCallback(async (id) => {
     const data = await loadRecording(id);
@@ -148,7 +182,7 @@ export function useRecording(settings) {
     session?.clear();
     shown.current.last = null;
     setState((s) => ({ ...s, last: null }));
-    if (!session || shown.current.kind === 'sample') return;
+    if (!session || ['sample', 'file'].includes(shown.current.kind)) return;
     await saver.current?.running; // a save on its way must not bring it back
     await deleteRecording(session.id).catch(() => {});
     if (saver.current) saver.current.last = '';
@@ -161,5 +195,5 @@ export function useRecording(settings) {
     return () => { clearInterval(every); removeEventListener('pagehide', leave); clearTimeout(timer.current); leave(); };
   }, []);
 
-  return { ...state, start, stop, pause, close, clear, openSaved, openSample, compareWith };
+  return { ...state, start, stop, pause, close, clear, openSaved, openSample, openFile, saveFile, compareWith };
 }

@@ -42,6 +42,7 @@ export class Session {
     this.errors = []; // uncaught errors: {at, message, where, traceId}
     this.routes = []; // address changes without a page load: {at, path}
     this.sockets = new Map(); // WebSockets: {id, url, at, closed, frames, sent, received}
+    this.light = false; // recorded without the debugger: no actions, bodies or headers
     this.shapes = new Map(); // method, route and status -> last known response shape, also from earlier recordings
     this.dirty = new Set(); // finished requests not saved yet
     this.dirtyShapes = new Set();
@@ -175,10 +176,11 @@ export class Session {
     }
     const page = this.page && this.actions.get(this.page.actionId);
     if (page && r.at <= this.page.until && alone < 2) return set(page, 'load');
-    return set(null, 'background');
+    return set(null, this.light ? 'unknown' : 'background');
   }
 
-  pageLoaded(at) { if (this.page && this.page.until === Infinity) this.page.until = at + LIKELY_MS; }
+  /** Scripts often fetch just after loading. A light recording cannot tell those from a quick click, so it does not guess. */
+  pageLoaded(at) { if (this.page && this.page.until === Infinity) this.page.until = at + (this.light ? 0 : LIKELY_MS); }
 
   finish(r, fields) {
     Object.assign(r, fields);
@@ -188,7 +190,7 @@ export class Session {
 
   /**
    * Stores a parsed response and compares it with the last one that had the same input:
-   * the same URL and, for POST and PUT, the same payload. The set of fields is compared
+   * the same URL and, for anything but GET, the same payload. The set of fields is compared
    * with the last response of the same method, route and status, whatever its input was.
    */
   setResponse(r, body, chars = 0) {
@@ -229,7 +231,7 @@ export class Session {
   /** Everything but the requests, for saving. */
   outline() {
     return {
-      actions: [...this.actions.values()], errors: this.errors, routes: this.routes, sockets: [...this.sockets.values()], nextNumber: this.nextNumber, dropped: this.dropped,
+      light: this.light, actions: [...this.actions.values()], errors: this.errors, routes: this.routes, sockets: [...this.sockets.values()], nextNumber: this.nextNumber, dropped: this.dropped,
       contractChanges: this.contractChanges.slice(-200).map(({ request, ...c }) => ({ ...c, requestId: request.id })),
     };
   }
@@ -239,7 +241,7 @@ export class Session {
     const s = new Session();
     s.id = recording.id;
     s.page = { actionId: null, origin: recording.origin, until: 0 };
-    Object.assign(s, { errors: recording.errors, routes: recording.routes, nextNumber: recording.nextNumber, dropped: recording.dropped });
+    Object.assign(s, { light: !!recording.light, errors: recording.errors, routes: recording.routes, nextNumber: recording.nextNumber, dropped: recording.dropped });
     for (const a of recording.actions) s.actions.set(a.id, a);
     for (const x of recording.sockets) s.sockets.set(x.id, x);
     for (const r of requests) {

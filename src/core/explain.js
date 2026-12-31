@@ -53,6 +53,9 @@ export function summary(requests) {
   return text;
 }
 
+/** False when there may have been a body that was not recorded, so two requests cannot be called the same. */
+export const inputKnown = (r) => !!r.reqBody || !r.reqBodyNote;
+
 /** Things worth noticing, most serious first. */
 export function findings(requests) {
   const out = [];
@@ -67,6 +70,7 @@ export function findings(requests) {
   }
   const same = new Map();
   for (const r of requests) {
+    if (!inputKnown(r)) continue;
     const k = `${r.method} ${r.url} ${stringify(r.reqBody)}`;
     same.set(k, [...(same.get(k) || []), r]);
   }
@@ -99,5 +103,6 @@ export const CONFIDENCE = {
   proven: { name: 'Proven', why: 'The call stack of this request leads back to this action.' },
   likely: { name: 'Likely', why: 'An estimate: it started within 2 seconds of this action, and the call stack does not confirm it.' },
   load: { name: 'Page load', why: 'It was sent while the page was loading.' },
+  unknown: { name: 'Not known', why: 'A light recording does not follow user actions.' },
   background: { name: 'Background', why: 'No user action leads to it: a timer, polling, or a script working by itself.' },
 };

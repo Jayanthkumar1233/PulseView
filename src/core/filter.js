@@ -1,7 +1,8 @@
 /** Request filtering. Pure functions. */
 import { actionTitle } from './explain.js';
 
-export const METHODS = ['GET', 'POST', 'PUT'];
+/** The methods that are recorded. Each has a colour in base.css, pulse-chart.js and share.js. */
+export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 export const STATUSES = [['', 'Any status'], ['2', '2xx success'], ['3', '3xx redirect'], ['4', '4xx client error'], ['5', '5xx server error'], ['none', 'No complete response'], ['failed', 'All failures'], ['pending', 'In progress']];
 export const SPEEDS = [[0, 'Any duration'], [200, 'Over 200 ms'], [500, 'Over 500 ms'], [1000, 'Over 1 s'], [3000, 'Over 3 s']];
 export const NO_FILTER = { query: '', off: [], status: '', slower: 0, domain: '', route: '', from: null, to: null };

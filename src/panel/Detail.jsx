@@ -28,9 +28,9 @@ export function Detail({ r, session, recorder, rules, setRules, settings, onBack
           {t?.download !== undefined && <small>{ms(t.before)} queue and connect, {ms(t.waiting)} waiting for the server, {ms(t.download)} download</small>}
         </dd>
         <dt>Caused by</dt>
-        <dd>{action ? <button className="link" onClick={() => onAction(action)}>{action.number} {actionTitle(action)}</button> : 'No user action'}<small>{c.name}. {c.why}</small></dd>
+        <dd>{action ? <button className="link" onClick={() => onAction(action)}>{action.number} {actionTitle(action)}</button> : r.confidence !== 'unknown' && 'No user action'}<small>{c.name}. {c.why}</small></dd>
         <dt>Started</dt><dd>{clock(r.at)}{action && action.kind !== 'load' && `, ${ms(r.at - action.at)} after the action`}</dd>
-        <dt>Type</dt><dd>{r.type}{r.mime && `, ${r.mime}`}</dd>
+        <dt>Type</dt><dd>{session.light && r.type === 'XHR' ? 'Fetch or XHR' : r.type}{r.mime && `, ${r.mime}`}</dd>
         {(r.mocked || r.delayed > 0) && <><dt>Changed by</dt><dd>PulseView: {[r.delayed > 0 && `held back ${ms(r.delayed)}`, r.mocked && 'answered here, not by the server'].filter(Boolean).join(', ')}</dd></>}
         {r.size !== undefined && <><dt>Transferred</dt><dd>{bytes(r.size)}</dd></>}
       </dl>
@@ -91,6 +91,7 @@ function Body({ title, body, note }) {
 }
 
 function Headers({ title, headers }) {
+  if (!headers) return null;
   return (
     <details>
       <summary>{title}</summary>

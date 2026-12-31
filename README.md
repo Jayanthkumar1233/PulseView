@@ -45,6 +45,7 @@ flowchart LR
     W & C & D --> U[React interface]
     F --> E[export.js, share.js, schema.js<br>Playwright, HTML, HAR, OpenAPI]
   end
+  L[light.js<br>chrome.webRequest] -. light recording .-> S
   H -- stack traces --> R
 ```
 
@@ -95,6 +96,9 @@ that changes at the press of a button, GraphQL and a WebSocket.
   "sent right after", and the thick chain decided how long the user waited.
 - **What could be better:** needless waits, N+1 calls (5 or more to one route from one action), duplicates within a
   second, and steady polling whose answer never changes.
+- **Save file:** the whole recording, for a colleague to open in their PulseView with **Open the file**. Secrets stay hidden,
+  and the file is checked and masked again when it is opened.
+- **Light recording:** no debugging bar. It shows only the method, address, status and time of requests to the sites you allow.
 - **Compared with your last recording:** what the same actions do differently after **Record again**.
 - **Take it with you:** a Playwright test, or one action as Markdown, a web page or a HAR file. Hidden values stay hidden.
 - **Requests:** URL, method, status, duration and cause, filtered by text, method, status, speed or domain. In a wide window a
@@ -128,6 +132,19 @@ async stack traces, and `src/core/session.js` reads them back.
 Page errors are linked the same way. Address changes, and errors without a usable stack, go to the action within the last
 second, or to the one whose response arrived just before. Form explanations use field names only, never what was typed.
 
+## Why not `chrome.webRequest` or `chrome.devtools.network`?
+
+| | `devtools.network` | `webRequest` | `chrome.debugger` |
+|---|---|---|---|
+| Method, status, time | Yes | Yes | Yes |
+| Response bodies | Yes | No | Yes |
+| Works without DevTools open | No | Yes | Yes |
+| Live call stacks, which prove the cause | No | No | Yes |
+| No debugging bar | Yes | Yes | No |
+
+A normal recording uses `chrome.debugger`, because the proof and the response comparison depend on it. A light recording
+(`src/core/light.js`) uses `chrome.webRequest`, for when the bar is in the way.
+
 ## How the flow is worked out
 
 - A value counts as passed on when it is unusual enough (4 or more digits, or a longer code), or when the names agree, such
@@ -139,7 +156,7 @@ second, or to the one whose response arrived just before. Form explanations use 
 
 ## How JSON is compared
 
-- A response is compared with the last one that had the same input: the same URL and, for POST and PUT, the same payload.
+- A response is compared with the last one that had the same input: the same URL and, for anything but GET, the same payload.
 - List items are matched by `id`, `_id`, `uuid`, `key` or `slug` when every item has a unique one. Otherwise by position,
   after skipping what is equal at both ends.
 - Whole numbers of any size are compared exactly.
@@ -165,11 +182,12 @@ second, or to the one whose response arrived just before. Form explanations use 
 
 ## Limits
 
-- Only GET, POST and PUT are recorded. Change `METHODS` in `src/core/recorder.js` to add more.
+- GET, POST, PUT, PATCH and DELETE are recorded. HEAD and OPTIONS are not.
 - Requests made by service workers are not recorded. Iframes and web workers are.
 - Some ways of scheduling work, such as `IntersectionObserver` or messages from other windows, break the proof, so those
   links are "Likely". React, React Query, React Router and Axios are tested and are followed.
-- Chrome shows a debugging bar while recording. That is required for reading responses and stacks.
+- Chrome shows a debugging bar while recording. That is required for reading responses and stacks. A light recording has no
+  bar, but no clicks, bodies, headers or proof either.
 - Secrets are hidden by field name (password, token and similar). Hide more in Settings. See [PRIVACY.md](PRIVACY.md).
 - Recording slows the page a little. In the load test, a click that sends 20 requests took 40 to 85 ms longer.
 - A tab is recorded by one panel at a time. Starting in a second panel stops the first.
@@ -206,6 +224,6 @@ Keep `minify: false` in `vite.config.js`: tracing depends on function names.
 | Command | Checks |
 |---|---|
 | `npm test` | The logic |
-| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, flow, saving and API features, speed of APIs, privacy, speed, popup and DevTools. Opens a window for a few seconds |
+| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, flow, saving and API features, speed of APIs, privacy, files and light recordings, speed, popup and DevTools. Opens a window for a few seconds |
 | `npm run test:fullstack` | A real React app with a real Spring Boot server. Needs Java 21, Maven, and ports 5173 and 8080 free |
 | `npm run package` | Builds and checks `release/pulseview-<version>.zip` |

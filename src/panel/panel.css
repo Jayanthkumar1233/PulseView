@@ -18,7 +18,7 @@ html, body { height: 100%; }
 .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 8px 14px 2px; color: var(--ink-2); font-size: 12px; }
 .legend .right { margin-left: auto; }
 .key { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
-.key.get { background: var(--get); } .key.post { background: var(--post); } .key.put { background: var(--put); }
+.key.get { background: var(--get); } .key.post { background: var(--post); } .key.put { background: var(--put); } .key.patch { background: var(--patch); } .key.delete { background: var(--delete); }
 #tip { position: absolute; z-index: 2; margin-top: 26px; max-width: 260px; padding: 5px 8px; border-radius: 5px; background: var(--ink); color: var(--surface); font-size: 12px; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 
 #tabs { display: flex; gap: 2px; align-items: center; padding: 0 12px 10px; }
@@ -62,7 +62,7 @@ html, body { height: 100%; }
 .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track { position: relative; height: 10px; border-radius: 4px; background: var(--raised); }
 .track i { position: absolute; top: 0; height: 10px; min-width: 3px; border-radius: 0 4px 4px 0; }
-.track i.get, .med.get { background: var(--get); } .track i.post, .med.post { background: var(--post); } .track i.put, .med.put { background: var(--put); }
+.track i.get, .med.get { background: var(--get); } .track i.post, .med.post { background: var(--post); } .track i.put, .med.put { background: var(--put); } .track i.patch, .med.patch { background: var(--patch); } .track i.delete, .med.delete { background: var(--delete); }
 .track i.pending { opacity: .4; }
 .fall .num { text-align: right; }
 .bad { color: var(--critical-ink); font-weight: 600; }
@@ -77,7 +77,7 @@ html, body { height: 100%; }
 .rows { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .rows th { text-align: left; font-weight: 400; color: var(--ink-2); padding: 5px 6px; position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--grid); }
 .rows td { padding: 5px 6px; border-bottom: 1px solid var(--grid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rows th:first-child, .rows td:first-child { padding-left: 14px; width: 66px; }
+.rows th:first-child, .rows td:first-child { padding-left: 14px; width: 74px; }
 .rows th:nth-child(3), .rows td:nth-child(3) { width: 58px; }
 .rows th:nth-child(4), .rows td:nth-child(4) { width: 70px; text-align: right; }
 .rows th:nth-child(5), .rows td:nth-child(5) { width: 28%; padding-right: 14px; }
@@ -96,7 +96,7 @@ html, body { height: 100%; }
 .plot button { position: absolute; top: 0; width: 22px; height: 22px; margin-left: -11px; display: grid; place-items: center; }
 .plot button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); background: var(--c); }
 .plot .failed::before { content: "×"; width: auto; height: auto; font: 700 17px/1 system-ui; box-shadow: none; background: none; color: var(--critical); }
-.plot .get { --c: var(--get); } .plot .post { --c: var(--post); } .plot .put { --c: var(--put); }
+.plot .get { --c: var(--get); } .plot .post { --c: var(--post); } .plot .put { --c: var(--put); } .plot .patch { --c: var(--patch); } .plot .delete { --c: var(--delete); }
 .med { position: absolute; top: 2px; width: 2px; height: 18px; margin-left: -1px; opacity: .55; }
 .log li { padding: 6px 0; border-bottom: 1px solid var(--grid); }
 .log button { overflow-wrap: anywhere; }
@@ -147,7 +147,7 @@ section > .log { margin-bottom: 4px; } section > .counts + .changes ~ .lead { ma
 .col { flex: 1; padding: 0 1px; display: flex; flex-direction: column-reverse; gap: 2px; }
 .col:hover { background: var(--raised); }
 .col i { flex-basis: 0; min-height: 0; }
-.col i.get { background: var(--get); } .col i.post { background: var(--post); } .col i.put { background: var(--put); }
+.col i.get { background: var(--get); } .col i.post { background: var(--post); } .col i.put { background: var(--put); } .col i.patch { background: var(--patch); } .col i.delete { background: var(--delete); }
 .col i:nth-last-child(2) { border-radius: 4px 4px 0 0; }
 .ends { white-space: nowrap; display: flex; justify-content: space-between; font-size: 11px; padding-top: 3px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
@@ -166,6 +166,8 @@ button.bar:hover { background: var(--raised); }
 .step .say .more { margin: 0; }
 .pause { position: relative; padding: 3px 14px 3px 48px; color: var(--ink-2); font-size: 12px; }
 .pause::before { content: ""; position: absolute; left: 25px; top: 0; bottom: 0; border-left: 2px dotted var(--axis); }
+#start .or { margin-top: 12px; color: var(--ink-2); } #start .or .link { color: var(--ink); }
+#allowed li { display: flex; gap: 12px; justify-content: space-between; padding: 4px 0; } #allowed .more { margin: 0; }
 .link { text-decoration: underline; text-decoration-color: var(--axis); }
 .title { margin: 12px 0; font-size: 16px; line-height: 1.3; font-weight: 650; overflow-wrap: anywhere; }
 .mono { font: 12px/1.6 var(--mono); }
@@ -175,8 +177,8 @@ button.bar:hover { background: var(--raised); }
 .tale .bad { font-weight: 400; }
 
 /* Labels */
-.method { display: inline-block; min-width: 40px; padding: 1px 5px; border-radius: 5px; font: 600 10.5px/16px var(--mono); text-align: center; color: light-dark(color-mix(in srgb, var(--c) 45%, #0b1016), color-mix(in srgb, var(--c) 45%, #fff)); background: color-mix(in srgb, var(--c) 22%, transparent); }
-.method.get { --c: var(--get); } .method.post { --c: var(--post); } .method.put { --c: var(--put); }
+.method { display: inline-block; min-width: 48px; padding: 1px 5px; border-radius: 5px; font: 600 10.5px/16px var(--mono); text-align: center; color: light-dark(color-mix(in srgb, var(--c) 45%, #0b1016), color-mix(in srgb, var(--c) 45%, #fff)); background: color-mix(in srgb, var(--c) 22%, transparent); }
+.method.get { --c: var(--get); } .method.post { --c: var(--post); } .method.put { --c: var(--put); } .method.patch { --c: var(--patch); } .method.delete { --c: var(--delete); }
 .status { display: inline-block; padding: 0 6px; border-radius: 4px; background: var(--raised); font-variant-numeric: tabular-nums; }
 .status.ok { color: var(--good-ink); background: color-mix(in srgb, var(--added) 13%, transparent); }
 .status.fail { color: var(--critical-ink); font-weight: 600; background: color-mix(in srgb, var(--critical) 15%, transparent); }
@@ -252,7 +254,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--get); }
 .wires path.after { stroke-dasharray: .035 .025; }
 .flowkey path.after { stroke-dasharray: 4 3; }
 .wires circle { fill: var(--c); stroke: var(--surface); stroke-width: 2; }
-.wires .get { --c: var(--get); } .wires .post { --c: var(--post); } .wires .put { --c: var(--put); }
+.wires .get { --c: var(--get); } .wires .post { --c: var(--post); } .wires .put { --c: var(--put); } .wires .patch { --c: var(--patch); } .wires .delete { --c: var(--delete); }
 .wires .pending { fill: var(--surface); stroke: var(--c); }
 .wires .failed { fill: var(--critical); }
 .frow { display: grid; grid-template-columns: minmax(0, 1fr) clamp(48px, 24%, 220px) 58px; gap: 10px; align-items: center; width: 100%; height: 46px; padding-left: var(--gutter); border-radius: 6px; }
@@ -328,7 +330,7 @@ p.finding:hover { text-decoration: none; }
 .plot .p50 { position: absolute; top: 6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--surface); }
 .treemap { position: relative; margin: 6px 0; }
 .treemap > * { position: absolute; overflow: hidden; padding: 6px 8px; border: 1px solid var(--surface); border-radius: 4px; background: var(--raised); font-size: 12px; line-height: 1.3; }
-.treemap .get { --c: var(--get); } .treemap .post { --c: var(--post); } .treemap .put { --c: var(--put); }
+.treemap .get { --c: var(--get); } .treemap .post { --c: var(--post); } .treemap .put { --c: var(--put); } .treemap .patch { --c: var(--patch); } .treemap .delete { --c: var(--delete); }
 .treemap button { display: flex; flex-direction: column; justify-content: flex-start; background: color-mix(in srgb, var(--c) 30%, var(--surface)); border-top: 3px solid var(--c); }
 .treemap button:hover, .treemap button[aria-pressed=true] { background: color-mix(in srgb, var(--c) 48%, var(--surface)); }
 .treemap button[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: -2px; }
@@ -437,7 +439,7 @@ select option { background: var(--surface); color: var(--ink); }
 #methods button:first-child { border-radius: 8px 0 0 8px; margin: 0; } #methods button:last-child { border-radius: 0 8px 8px 0; }
 .pick span[role=group] { gap: 2px; padding: 3px; border-radius: 9px; background: var(--raised); }
 .pick span[role=group] button { padding: 3px 10px; border: 0; } .pick span[role=group] button[aria-pressed=true] { background: var(--surface); box-shadow: var(--lift); }
-@media (max-width: 559px) { #filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); } #filters input { grid-column: span 4; min-width: 0; } #methods { grid-column: span 2; } #methods button { flex: 1; padding-inline: 0; text-align: center; } #filters select { grid-column: span 2; min-width: 0; text-overflow: ellipsis; } #filters .count { grid-column: span 3; } #filters .more { grid-column: span 3; justify-self: end; } }
+@media (max-width: 559px) { #filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); } #filters input, #methods { grid-column: 1 / -1; min-width: 0; } #methods button { flex: 1; padding-inline: 0; text-align: center; } #filters select { grid-column: span 2; min-width: 0; text-overflow: ellipsis; } #filters .count { grid-column: span 3; } #filters .more { grid-column: span 3; justify-self: end; } }
 
 /* List: a faint bar under each duration, on the scale all charts share */
 .rows th { font-size: 12px; font-weight: 500; }
@@ -464,11 +466,13 @@ select option { background: var(--surface); color: var(--ink); }
 #start .primary { padding: 8px 16px; } #start .choices .btn:not(.primary) { padding: 8px 14px; }
 #start .fine { margin-top: 14px; font-size: 12px; } #saved ul { margin-top: 8px; padding: 2px 14px; } #saved li:last-child { border: 0; }
 #tabs label { position: relative; padding: 5px 8px; border-radius: 8px; cursor: pointer; } #tabs label:hover { color: var(--ink); }
-#tabs svg { flex: none; } #tabs .side svg { display: none; }
+#tabs .side { white-space: nowrap; } #tabs svg { flex: none; }
+#tabs .side svg { display: none; }
+#pulse .note { display: flex; width: 100%; }
 @media (max-width: 1050px) { #tabs [role=tab] svg { display: none; } }
 @media (max-width: 559px) {
-  #tabs { gap: 0; padding-inline: 8px; } #tabs [role=tab] { padding: 5px 6px; font-size: 12px; } #tabs .side { gap: 0; }
-  #tabs .side svg { display: block; } #tabs .side .clear, #tabs label { padding: 6px 5px; }
+  #tabs { gap: 0; padding-inline: 8px; } #tabs [role=tab] { padding: 5px; font-size: 12px; } #tabs .side { gap: 0; }
+  #tabs .side svg { display: block; } #tabs .side .clear, #tabs label { padding: 6px 3px; }
   #tabs .side span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #tabs label input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; } #tabs label:has(:checked) { color: var(--ink); background: var(--surface); box-shadow: var(--lift); } #tabs label:has(:focus-visible) { outline: 2px solid var(--get); }
 }

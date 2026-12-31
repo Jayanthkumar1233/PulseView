@@ -29,23 +29,26 @@ const Example = () => (
   </figure>
 );
 
-export function Start({ tab, excluded, saving, onStart, onOpen, onSample }) {
+export function Start({ tab, excluded, saving, onStart, onOpen, onSample, lightReady, onFile }) {
   const ready = canInspect(tab) && !excluded;
   return (
     <main id="start">
       <div className="lede">
       <h1>One click.<br />Every request behind it, explained.</h1>
-      <p>PulseView proves which action caused each GET, POST and PUT request, follows values from one response into the next request, and points out waits your users do not need.</p>
+      <p>PulseView proves which action caused each API request, follows values from one response into the next request, and points out waits your users do not need.</p>
       <TabCard tab={tab} />
       {excluded && <p className="blocked">You excluded this site in Settings, so it is not recorded.</p>}
       <div className="choices">
         <button className="btn primary" disabled={!ready} onClick={() => onStart(true)}>Reload page and record</button>
         <button className="btn" disabled={!ready} onClick={() => onStart(false)}>Record without reloading</button>
+        <button className="btn" disabled={!lightReady} onClick={() => onStart(true, true)}>Light recording</button>
         <button className="btn" onClick={onSample}>Open a sample</button>
       </div>
+      <p className="or">Got a recording from someone? <button className="link" onClick={onFile}>Open the file</button></p>
       <Saved onOpen={onOpen} />
       <p className="fine">Reloading lets PulseView prove which action caused a request. Without it, requests are matched by timing.</p>
-      <p className="fine">Chrome shows a debugging bar while recording. {saving ? 'Recordings are saved on this computer only, the latest 5,000 requests.' : 'Saving is off, so a recording disappears when you close this panel.'} Passwords and tokens are hidden before anything is stored. You can change this in Settings.</p>
+      <p className="fine">Chrome shows a debugging bar while recording. A light recording has no bar, but shows only the method, address, status and time of each request. Chrome asks you for access to the site first.</p>
+      <p className="fine">{saving ? 'Recordings are saved on this computer only, the latest 5,000 requests.' : 'Saving is off, so a recording disappears when you close this panel.'} Passwords and tokens are hidden before anything is stored. You can change this in Settings.</p>
       </div>
       <Example />
     </main>

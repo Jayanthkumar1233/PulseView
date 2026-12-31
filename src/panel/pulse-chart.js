@@ -1,4 +1,5 @@
 import { ms } from '../core/explain.js';
+import { METHODS } from '../core/filter.js';
 
 const MIN = 10, MAX = 10000; // durations share one log scale everywhere, so charts compare
 export const scale = (d) => Math.min(1, Math.max(0, Math.log(Math.max(d, MIN) / MIN) / Math.log(MAX / MIN)));
@@ -7,7 +8,7 @@ export const tickText = (t) => (t < 1000 ? `${t} ms` : `${t / 1000} s`);
 
 const WINDOW = 60000;
 const FRAME = 66; // the chart moves about 8 pixels a second, so 15 frames a second look smooth
-const COLORS = ['--axis', '--grid', '--ink', '--ink-2', '--surface', '--critical', '--get', '--post', '--put'];
+const COLORS = ['--axis', '--grid', '--ink', '--ink-2', '--surface', '--critical', '--get', '--post', '--put', '--patch', '--delete'];
 const PAD = { left: 50, right: 14, top: 10, bottom: 24 };
 
 /**
@@ -128,7 +129,7 @@ export class Pulse {
       spots.set(`${Math.floor(r.at / spot)} ${Math.round(py / 3)} ${r.method}${r.state}${r.confidence === 'background'}`, { r, px, py });
     }
     // Stems fade towards the base, so the eye lands on the dots.
-    const inks = Object.fromEntries(['get', 'post', 'put'].map((m) => {
+    const inks = Object.fromEntries(METHODS.map((m) => m.toLowerCase()).map((m) => {
       const g = c.createLinearGradient(0, base, 0, PAD.top);
       g.addColorStop(0, `color-mix(in srgb, ${color(`--${m}`)} 28%, transparent)`); g.addColorStop(0.45, color(`--${m}`));
       return [m, g];

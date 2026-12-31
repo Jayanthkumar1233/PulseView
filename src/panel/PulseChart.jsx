@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Pulse } from './pulse-chart.js';
 import { actionTitle, plural } from '../core/explain.js';
+import { METHODS } from '../core/filter.js';
 import { MethodKey } from './bits.jsx';
 
-export function PulseChart({ requests, steps, running, onPick }) {
+export function PulseChart({ light, requests, steps, running, onPick }) {
   const canvas = useRef(null), tip = useRef(null), chart = useRef(null), pick = useRef(onPick);
 
   useEffect(() => {
@@ -21,8 +22,8 @@ export function PulseChart({ requests, steps, running, onPick }) {
   return (
     <section id="pulse" aria-label="Requests in the last 60 seconds">
       <div className="legend">
-        {['GET', 'POST', 'PUT'].map((m) => <span key={m}><MethodKey method={m} />{m}</span>)}
-        <span>Faint stem: background</span><span className="right">Last 60 s</span>
+        {METHODS.map((m) => <span key={m}><MethodKey method={m} />{m}</span>)}
+        {light ? <span className="right">Last 60 s</span> : <span className="note">Faint stem: background<span className="right">Last 60 s</span></span>}
       </div>
       <canvas ref={canvas} role="img" aria-label="Request durations over the last 60 seconds. The Requests tab has the same data as a table." />
       <div id="tip" ref={tip} hidden />

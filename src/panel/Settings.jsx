@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepKey } from '../core/ai.js';
 import { deleteEverything } from '../core/store.js';
 
@@ -35,6 +35,20 @@ function Saving({ settings, save }) {
   );
 }
 
+/** The sites Chrome lets PulseView see for light recordings. */
+function Allowed() {
+  const [sites, setSites] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () => chrome.permissions.getAll().then(({ origins = [] }) => { if (alive) setSites(origins); }).catch(() => {});
+    load();
+    chrome.permissions.onAdded.addListener(load); chrome.permissions.onRemoved.addListener(load);
+    return () => { alive = false; chrome.permissions.onAdded.removeListener(load); chrome.permissions.onRemoved.removeListener(load); };
+  }, []);
+  if (!sites.length) return <p className="dim">No site is allowed yet.</p>;
+  return <ul id="allowed">{sites.map((s) => <li key={s}><span>{s.replace(/^\*:\/\/|\/\*$/g, '')}</span> <button className="more" onClick={() => chrome.permissions.remove({ origins: [s] }).catch(() => {})}>Remove access</button></li>)}</ul>;
+}
+
 export function Settings({ settings, save, onClose }) {
   return (
     <main id="settings">
@@ -57,6 +71,13 @@ export function Settings({ settings, save, onClose }) {
       <h2>Recording</h2>
       <Check title="Follow the tab I am on" checked={settings.follow} onChange={(follow) => save({ follow })}
         hint="In the side panel, recording moves along when you change tabs. Off means it stays pinned to one tab. Sites you excluded are skipped." />
+      </section>
+      <section>
+      <h2>Light recording</h2>
+      <Words id="lighthosts" title="Other hosts of your API" value={settings.lightHosts} placeholder="api.example.com" onSave={(lightHosts) => save({ lightHosts })}
+        hint="A light recording sees requests to the page’s own host. Add others here, and Chrome asks you to allow them when you start." />
+      <p className="dim">Sites you allowed:</p>
+      <Allowed />
       </section>
       <section>
       <h2>Explanations by Claude</h2>

@@ -10,7 +10,7 @@ import { ChangeList, Duration, Method, clock } from './bits.jsx';
 
 const PAGE = 40; // steps drawn at first: every update redraws them, so this keeps long recordings quick
 
-export function Timeline({ steps, origin, background, strayErrors, dropped, focusId, options, setOptions, onSelect, onAction }) {
+export function Timeline({ light, steps, origin, background, strayErrors, dropped, focusId, options, setOptions, onSelect, onAction }) {
   const { kind, newestFirst } = options;
   const [limit, setLimit] = useState(PAGE);
   const matching = filterSteps(steps, kind);
@@ -21,7 +21,7 @@ export function Timeline({ steps, origin, background, strayErrors, dropped, focu
     && <p className="empty" key="older"><button className="more" onClick={() => setLimit(visible + PAGE)}>Show {Math.min(PAGE, matching.length - shown.length)} older</button></p>;
   if (newestFirst) shown.reverse();
   const rest = !kind && (background.length > 0 || strayErrors.length > 0)
-    && <Background key="background" requests={background} errors={strayErrors} onSelect={onSelect} />;
+    && <Background key="background" light={light} requests={background} errors={strayErrors} onSelect={onSelect} />;
   const pause = (s) => s.pause && <p className="pause" key={`p${s.action.id}`}>{pauseText(s.pause)} pause</p>;
   const empty = !steps.length && !background.length;
   return (
@@ -36,7 +36,7 @@ export function Timeline({ steps, origin, background, strayErrors, dropped, focu
         <span className="dim num">{kind ? `${matching.length} of ${steps.length}` : plural(steps.length, 'entry', 'entries')}</span>
         {steps.length > 0 && <CopyButton title="A Playwright test that repeats this recording and expects the same requests" text={() => playwrightTest(steps, { origin })}>Copy as test</CopyButton>}
       </div>
-      {empty && <div className="empty waiting"><i /><i /><i /><p>Nothing yet. Click something on the page, and what it triggers will appear here.</p></div>}
+      {empty && <div className="empty waiting"><i /><i /><i /><p>{light ? 'A light recording does not follow what you click. Its requests are on the Requests tab.' : 'Nothing yet. Click something on the page, and what it triggers will appear here.'}</p></div>}
       {!empty && !shown.length && kind && <p className="empty">No activity of this kind yet.</p>}
       {!newestFirst && rest}
       {!newestFirst && older}
@@ -123,14 +123,14 @@ export function Waterfall({ action, requests, onSelect }) {
   );
 }
 
-function Background({ requests, errors, onSelect }) {
+function Background({ light, requests, errors, onSelect }) {
   const groups = Map.groupBy(requests, (r) => r.endpoint.key);
   return (
     <article className="step">
       <Mark kind="background" bad={errors.length > 0} />
       <div>
-        <h2>Background</h2>
-        {requests.length > 0 && <p className="say">{plural(requests.length, 'request')} with no user action behind {requests.length === 1 ? 'it' : 'them'}.</p>}
+        <h2>{light ? 'After loading' : 'Background'}</h2>
+        {requests.length > 0 && !light && <p className="say">{plural(requests.length, 'request')} with no user action behind {requests.length === 1 ? 'it' : 'them'}.</p>}
         {errors.slice(-3).map((e, i) => <p key={i} className="finding critical"><b aria-hidden="true">!</b><span>Error in the page’s code: {e.message} {e.where && `(${e.where})`}</span></p>)}
         <div className="fall repeat">
           {[...groups].map(([key, list]) => {

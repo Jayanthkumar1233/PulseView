@@ -33,7 +33,11 @@ export function sampleSession(now = Date.now()) {
   t += 7000; a = act('click', 'Add to cart', 'button#add');
   call(a, 'PUT', '/api/cart', 6, 180, 200, { id: 7741, items: 1, total: 12 }, { productId: 41, quantity: 1 });
   call(a, 'GET', '/api/products?page=1', 190, 150, 200, products(8));
-  t += 9000; a = act('click', 'Place order', 'button#order');
+  t += 2500; a = act('click', 'Change quantity', 'button#quantity');
+  call(a, 'PATCH', '/api/cart/items/41', 5, 110, 200, { id: 41, quantity: 2 }, { quantity: 2 });
+  t += 3500; a = act('click', 'Remove', 'button#remove');
+  call(a, 'DELETE', '/api/cart/items/42', 5, 90, 204);
+  t += 3000; a = act('click', 'Place order', 'button#order');
   call(a, 'POST', '/api/orders', 5, 420, 201, { id: 8123, status: 'new' }, { cartId: 7741 });
   call(a, 'GET', '/api/orders/8123', 430, 160, 200, { id: 8123, status: 'new', lines: [7001, 7002, 7003, 7004, 7005].map((productId) => ({ productId })) });
   call(a, 'GET', '/api/offers', 594, 610, 200, [{ code: 'TEA', percent: 10 }]);

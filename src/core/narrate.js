@@ -70,7 +70,7 @@ export function narrate({ action, requests, errors = [], routes = [] }) {
   const running = requests.filter((r) => r.state === 'pending').length;
   if (running) out.push({ at: null, text: `${plural(running, 'request is', 'requests are')} still running.`, tone: 'plain', request: null });
   else if (requests.length) out.push({ at: settleTime(action, requests), text: 'Everything it asked for had arrived.', tone: 'plain', request: null });
-  else if (!out.length) out.push({ at: null, text: 'It sent no GET, POST or PUT request, caused no error and did not change the address.', tone: 'plain', request: null });
+  else if (!out.length) out.push({ at: null, text: 'It sent no API request, caused no error and did not change the address.', tone: 'plain', request: null });
   return out;
 }
 

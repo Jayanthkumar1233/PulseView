@@ -1,11 +1,11 @@
 /** Drives chrome.debugger for one tab and feeds a Session. */
 import { pageHook } from './hook.js';
 import { appFrames } from './explain.js';
+import { METHODS } from './filter.js';
 import { readStack } from './session.js';
 import { HIDDEN, endpointOf, maskHeaders, maskText, maskUrl, parseBody, parseJson, stringify, unmask } from './api.js';
 import { ownHeaders } from './share.js';
 
-const METHODS = new Set(['GET', 'POST', 'PUT']);
 const MAX_BODY = 2_000_000;
 const BODIES_OFF = 'Not recorded. Recording bodies is turned off in Settings.';
 const MAX_RAW = 1000;
@@ -135,7 +135,7 @@ export class Recorder {
       if (rule.status === null) { await this.send('Fetch.continueRequest', { requestId }, to); return; }
       const origin = Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'origin')?.[1];
       const headers = { 'Content-Type': 'application/json', 'X-PulseView-Mock': '1',
-        ...(origin && { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Methods': 'GET, POST, PUT', 'Access-Control-Allow-Headers': Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'access-control-request-headers')?.[1] ?? 'content-type' }) };
+        ...(origin && { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Methods': METHODS.join(', '), 'Access-Control-Allow-Headers': Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'access-control-request-headers')?.[1] ?? 'content-type' }) };
       const bytes = new TextEncoder().encode(request.method === 'OPTIONS' ? '' : rule.body);
       let binary = '';
       for (const b of bytes) binary += String.fromCharCode(b);
@@ -266,7 +266,7 @@ export class Recorder {
     const { request } = e;
     const mainDocument = e.type === 'Document' && e.frameId === this.mainFrame;
     if (mainDocument) this.pageUrl = request.url;
-    if (this.paused || !METHODS.has(request.method) || !/^https?:/.test(request.url)) return;
+    if (this.paused || !METHODS.includes(request.method) || !/^https?:/.test(request.url)) return;
     const { bodies, blocked } = this.options();
     if (blocked(request.url) || blocked(e.documentURL) || blocked(this.pageUrl)) return;
     const type = Object.entries(request.headers).find(([k]) => k.toLowerCase() === 'content-type')?.[1] || '';

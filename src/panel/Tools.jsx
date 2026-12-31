@@ -9,8 +9,8 @@ import { CopyButton } from './CopyButton.jsx';
 export function Tools({ r, recorder, rules, setRules, onReplayed }) {
   const [open, setOpen] = useState('');
   const toggle = (id) => setOpen(open === id ? '' : id);
-  const ready = recorder && !recorder.paused && /^(XHR|Fetch)$/.test(r.type);
-  const why = ready ? undefined : recorder?.paused ? 'Resume the recording first' : recorder ? 'Only for requests sent by the page’s code' : 'Only while recording';
+  const ready = recorder && !recorder.light && !recorder.paused && /^(XHR|Fetch)$/.test(r.type);
+  const why = ready ? undefined : recorder?.light ? 'Not in a light recording' : recorder?.paused ? 'Resume the recording first' : recorder ? 'Only for requests sent by the page’s code' : 'Only while recording';
   return (
     <section className="tools">
       <p className="choices">
@@ -46,7 +46,7 @@ function Replay({ r, recorder, onDone }) {
       {error && <p className="bad" role="alert">{error}</p>}
       {!asking ? <button className="btn primary">Send again…</button> : (
         <div className="confirm" role="alertdialog" aria-label="Confirm">
-          <p><b>Send a real {r.method} to {new URL(r.url).host}?</b> {r.method === 'GET' ? 'It uses your sign-in on this page.' : 'It uses your sign-in on this page and can change data on the server.'}</p>
+          <p><b>Send a real {r.method} to {new URL(r.url).host}?</b> {r.method === 'GET' ? 'It uses your sign-in on this page.' : `It uses your sign-in on this page and can ${r.method === 'DELETE' ? 'delete' : 'change'} data on the server.`}</p>
           <button type="button" className="btn primary" autoFocus onClick={send}>Yes, send it</button> <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
         </div>
       )}

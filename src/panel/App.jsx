@@ -27,7 +27,7 @@ import { Palette, useShortcuts } from './Palette.jsx';
 import { download } from './download.js';
 
 const TABS = [['timeline', 'Timeline'], ['requests', 'Requests'], ['speed', 'Speed'], ['graphs', 'Graphs'], ['api', 'API'], ['dashboard', 'Dashboard']];
-const KIND = { live: 'Stopped', saved: 'Saved', sample: 'Sample' };
+const KIND = { live: 'Stopped', saved: 'Saved', sample: 'Sample', file: 'File' };
 
 export function App() {
   const tab = useInspectedTab();
@@ -45,10 +45,14 @@ export function App() {
   const title = rec.kind === 'live' ? recordedTitle : rec.title;
   const excluded = !!tab && !!settings && isBlocked(tab.url, settings);
   const ready = canInspect(tab) && !excluded;
-  const start = (reload) => { setInSettings(false); return rec.start(tab, reload); };
+  // A light recording has no actions to show, so it opens on the list.
+  const start = (reload, light = false) => { setInSettings(false); if (light) setView('requests'); return rec.start(tab, reload, light); };
+  const lightReady = ready && /^https?:/.test(tab.url);
+  const picker = useRef(null);
+  const pickFile = () => picker.current.click();
 
   // Following is off unless the user asks for it: it attaches the debugger to each tab they open.
-  const follow = !!settings?.follow && !fixedTab() && !!recorder && ready && tab.id !== rec.tabId;
+  const follow = !!settings?.follow && !fixedTab() && !!recorder && !recorder.light && ready && tab.id !== rec.tabId;
   const moveTo = useRef(null);
   useEffect(() => { moveTo.current = () => rec.start(tab, false); });
   useEffect(() => {
@@ -74,6 +78,9 @@ export function App() {
     { name: recorder?.paused ? 'Resume recording' : 'Pause recording', keys: 'p', disabled: !recorder, run: rec.pause },
     { name: 'Stop recording', disabled: !recorder, run: rec.stop },
     { name: 'Reload page and record', disabled: !ready || !!recorder, run: () => start(true) },
+    { name: 'Record lightly, without the debugging bar', disabled: !lightReady || !!recorder, run: () => start(true, true) },
+    { name: 'Open a recording file', disabled: !!recorder, run: pickFile },
+    { name: 'Save this recording as a file', disabled: !count, run: () => rec.saveFile(title) },
     { name: 'Open the sample recording', disabled: !!recorder, run: rec.openSample },
     { name: 'Close this recording', disabled: !session || !!recorder, run: rec.close },
     { name: 'Download all requests as HAR', disabled: !count, run: () => download(`${title || 'pulseview'}.har`, stringify(har(session.list(), title), 1)) },
@@ -84,7 +91,7 @@ export function App() {
   useShortcuts(commands, () => setPalette(true));
 
   if (!settings) return null;
-  const state = recorder ? (recorder.paused ? 'Paused' : 'Recording') : KIND[rec.kind];
+  const state = recorder ? (recorder.paused ? 'Paused' : recorder.light ? 'Light' : 'Recording') : KIND[rec.kind];
   return (
     <>
       <header id="bar">
@@ -92,19 +99,20 @@ export function App() {
         <span className="where">{session ? <>{recorder && <Elapsed since={recorder.startedAt} paused={recorder.paused} />}{state}: <b>{title || 'tab'}</b></> : <b>PulseView</b>}</span>
         <button className="icon" aria-label="Commands" title="Commands (Ctrl+K)" onClick={() => setPalette(true)}><Icon kind="commands" /></button>
         <button className="icon" aria-label="Settings" title="Settings" aria-pressed={inSettings} onClick={() => setInSettings(!inSettings)}><Icon kind="settings" /></button>
-        {recorder && !fixedTab() && (
+        {recorder && !recorder.light && !fixedTab() && (
           <button className="icon" aria-label="Pin to this tab" aria-pressed={!settings.follow} onClick={() => save({ follow: !settings.follow })}
             title={settings.follow ? 'Following the tab you are on. Press to stay on this one' : 'Pinned to this tab. Press to follow the tab you are on'}><Icon kind="pin" /></button>
         )}
         {recorder && <button className="icon" aria-label={recorder.paused ? 'Resume' : 'Pause'} title={`${recorder.paused ? 'Resume' : 'Pause'} (P)`} onClick={rec.pause}><Icon kind={recorder.paused ? 'resume' : 'pause'} /></button>}
         {session && (recorder
           ? <button className="btn" onClick={rec.stop}>Stop</button>
-          : <><button className="btn" disabled={!ready} onClick={() => start(true)}>{rec.kind === 'live' ? 'Record again' : 'Record'}</button><button className="btn" onClick={rec.close}>Close</button></>)}
+          : <><button className="btn" disabled={!ready} onClick={() => start(true, rec.kind === 'live' && session.light && lightReady)}>{rec.kind === 'live' ? 'Record again' : 'Record'}</button><button className="btn" onClick={rec.close}>Close</button></>)}
       </header>
-      <Notice rec={rec} tab={tab} moving={follow} onSwitch={() => start(true)} />
+      <Notice rec={rec} tab={tab} moving={follow} onSwitch={() => start(true, session.light && lightReady)} onFull={() => start(true)} />
+      <input ref={picker} type="file" accept=".json,application/json" hidden aria-label="Recording file" onChange={(e) => { const [file] = e.target.files; e.target.value = ''; if (file) rec.openFile(file); }} />
       {inSettings && <Settings settings={settings} save={save} onClose={() => setInSettings(false)} />}
       {session ? <Recording key={session.id} ref={inside} rec={rec} view={view} setView={setView} settings={settings} save={save} pageTitle={title} hidden={inSettings} />
-        : !inSettings && <Start tab={tab} excluded={excluded} saving={settings.save} onStart={start} onOpen={rec.openSaved} onSample={rec.openSample} />}
+        : !inSettings && <Start tab={tab} excluded={excluded} saving={settings.save} onStart={start} onOpen={rec.openSaved} onSample={rec.openSample} lightReady={lightReady} onFile={pickFile} />}
       {palette && <Palette commands={commands} onClose={() => setPalette(false)} />}
     </>
   );
@@ -117,7 +125,7 @@ function Elapsed({ since, paused }) {
   return <span className={`live num ${paused ? 'paused' : ''}`} aria-hidden="true"><i />{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
-function Notice({ rec, tab, moving, onSwitch }) {
+function Notice({ rec, tab, moving, onSwitch, onFull }) {
   const { message, recorder, session, tabId, kind } = rec;
   let text = message, action = null;
   if (!text && kind === 'sample') text = 'This is made-up data, to show what PulseView does.';
@@ -129,17 +137,20 @@ function Notice({ rec, tab, moving, onSwitch }) {
     }
   } else if (!text && recorder && recorder.paused) {
     text = 'Paused. Requests and actions are not recorded now.';
+  } else if (!text && session?.light) {
+    text = 'Light recording: no clicks, bodies or headers.';
+    if (recorder) action = <button className="btn" onClick={onFull}>Record everything</button>;
   } else if (!text && recorder && !recorder.traced && session.requests.size + session.actions.size > 0) {
     text = 'Actions are matched by timing only until the page reloads.';
     action = <button className="btn" onClick={() => recorder.reload()}>Reload page</button>;
   }
-  return <div id="notice" className={!message && kind === 'sample' ? 'plain' : ''} role="status">{text && <><span>{text}</span>{action}</>}</div>;
+  return <div id="notice" className={!message && (kind === 'sample' || (session?.light && !recorder?.paused && !action)) ? 'plain' : ''} role="status">{text && <><span>{text}</span>{action}</>}</div>;
 }
 
-function Vitals({ t, steps }) {
+function Vitals({ t, steps, light }) {
   return (
     <dl id="vitals">
-      <div><dt>Actions</dt><dd>{steps.filter((s) => s.action.kind !== 'load').length}</dd></div>
+      <div><dt>Actions</dt><dd>{light ? '–' : steps.filter((s) => s.action.kind !== 'load').length}</dd></div>
       <div><dt>Requests</dt><dd>{t.count}</dd></div>
       <div><dt>Average</dt><dd>{t.average === null ? '–' : ms(t.average)}</dd></div>
       <div className={t.failed ? 'fail' : ''}><dt>Failed</dt><dd>{t.failed}</dd></div>
@@ -216,7 +227,7 @@ function Recording({ ref, rec, view, setView, settings, save, pageTitle, hidden 
       onBack={back} onAction={onAction} onReplayed={(id) => toAction({ id })} />
   );
   const views = {
-    timeline: () => <Timeline steps={steps} origin={origin} background={background} strayErrors={strayErrors} dropped={session.dropped} focusId={focusId}
+    timeline: () => <Timeline light={session.light} steps={steps} origin={origin} background={background} strayErrors={strayErrors} dropped={session.dropped} focusId={focusId}
       options={options} setOptions={(o) => { following.current = true; setOptions(o); }} onSelect={onSelect} onAction={onAction} />,
     requests: () => <Requests session={session} requests={filtered} all={requests} filter={filter} setFilter={setFilter} groupBy={groupBy} setGroupBy={setGroupBy}
       budgets={settings.budgets} onSelect={onSelect} selected={top?.request} />,
@@ -233,8 +244,8 @@ function Recording({ ref, rec, view, setView, settings, save, pageTitle, hidden 
     <div id="work" hidden={hidden} className={drawer ? 'withdrawer' : ''}>
       <div id="overview">
         <div id="vitalcard">
-          <Vitals t={totals(requests)} steps={steps} />
-          <PulseChart requests={filtered} steps={steps} running={!!recorder} onPick={pick} />
+          <Vitals t={totals(requests)} steps={steps} light={session.light} />
+          <PulseChart light={session.light} requests={filtered} steps={steps} running={!!recorder} onPick={pick} />
         </div>
         {latest && (
           <section id="latest">
@@ -248,8 +259,9 @@ function Recording({ ref, rec, view, setView, settings, save, pageTitle, hidden 
         <nav id="tabs" role="tablist">
           {TABS.map(([id, name]) => <button key={id} role="tab" aria-selected={view === id} onClick={() => show(id)}><Icon kind={id} />{name}</button>)}
           <span className="side">
+            <button className="clear" aria-label="Save file" disabled={!session.requests.size} title="Save as a file that a colleague can open in PulseView" onClick={() => rec.saveFile(pageTitle)}><Icon kind="save" /><span>Save file</span></button>
             <button className="clear" disabled={!session.requests.size && !session.actions.size} title="Remove this recording, also from this computer" onClick={clear}><Icon kind="trash" /><span>Clear</span></button>
-            <label title="Images, scripts, styles and fonts"><input type="checkbox" checked={assets} onChange={(e) => setAssets(e.target.checked)} /><Icon kind="assets" /><span>Page assets</span></label>
+            <label title="Also show page assets: images, scripts, styles and fonts"><input type="checkbox" checked={assets} onChange={(e) => setAssets(e.target.checked)} /><Icon kind="assets" /><span>Assets</span></label>
           </span>
         </nav>
         {rules.length > 0 && <p id="mocks"><span>{plural(rules.length, 'endpoint')} mocked or delayed by PulseView.</span><button className="more" onClick={() => setRules([])}>Remove</button></p>}

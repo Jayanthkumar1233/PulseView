@@ -9,11 +9,14 @@ There is one optional feature that sends data, described under "Explanations by 
 
 Only in the tab you choose, and only between pressing Record and Stop (or closing the panel):
 
-- GET, POST and PUT requests: address, headers, body, response, status and timing.
+- GET, POST, PUT, PATCH and DELETE requests: address, headers, body, response, status and timing.
 - User actions: the kind of action, the name of the button or field, its position in the page, and the names of form
   fields. Typed values are not read from the page. If the page sends them in a request, they are part of that request.
 - WebSocket addresses and messages.
 - Uncaught page errors and address changes.
+
+A **light recording** reads less: the method, address, status, time and content type of requests, and only from the sites you
+allowed in Chrome's own question. You can take that access back in Settings.
 
 To show which tab is being inspected, it also reads the title and address of the active tab while PulseView is open.
 
@@ -27,6 +30,9 @@ To show which tab is being inspected, it also reads the title and address of the
 - **Originals for "Edit and send again"**: the unmasked address, headers and body of the latest 1,000 requests stay in the
   panel's memory while recording, so that hidden values can be sent again. They are never shown, saved or exported.
 - **Copies and files** (reports, tests, HAR, HTML, Postman, OpenAPI) are made only when you press their button. Hidden values stay hidden.
+- **Recording files** are made only when you press **Save file**. They hold the recording as you see it: passwords and tokens
+  are hidden, but names, addresses and other data in the bodies are not. Check who you send one to. A file you open is shown,
+  not saved, and your own privacy settings are applied to it.
 - **Settings** are saved in Chrome's local extension storage on your computer.
 
 ## Explanations by Claude (optional, off by default)
@@ -62,4 +68,5 @@ screen or a screenshot.
 | `debugger` | The only way for an extension to read response bodies and the call stacks that link a request to a click. Chrome shows a bar while it is in use. |
 | `tabs` | To name the tab being inspected and notice when you switch. |
 | `sidePanel` | To show PulseView beside the page. |
+| `webRequest`, and access to sites you allow | For light recordings only. PulseView has access to no site until you start one, and Chrome then asks for that site. |
 | `storage` | To remember your settings, and a Claude key until the browser closes. |

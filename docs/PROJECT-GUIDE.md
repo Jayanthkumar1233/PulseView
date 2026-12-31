@@ -49,6 +49,7 @@ all together. A developer then has to guess:
    folder: Chrome would say the extension is missing or invalid.
 3. Click the PulseView icon and **Open beside the page**, or press F12 and choose the PulseView tab.
 4. Press **Open a sample** to look around, or **Reload page and record** to record the page you are on.
+   **Light recording** works without Chrome's debugging bar, but shows only method, address, status and time.
 
 After changing the code: build again, then press the reload icon on the extension's card and reopen the panel.
 
@@ -72,6 +73,8 @@ For practice pages run `npm run demo` and open http://localhost:4173. The most u
 - **Graphs:** traffic over time, results, a waterfall and a map of the traffic. Selecting something filters the list too.
 - **API:** contract drift, all endpoints with your own time limits, and exports to TypeScript, OpenAPI and Postman.
 - **Dashboard:** a health score with the reason for every lost point, advice, and comparison with an earlier recording.
+
+**Sharing:** the **Save file** button writes the whole recording to a file. A colleague opens it on the start page.
 
 **Saving:** recordings are saved on your computer about once a second. The latest 5,000 requests are kept, over all
 recordings together. Find them under **Saved recordings** on the start page.
@@ -154,6 +157,7 @@ after phase 5: `git checkout phase-5`, and `git switch main` to return.
 | **8. Workbench, 1.2** | Saved recordings, graphs, contract drift, waste, send again, mocks, exports, shortcuts | Useful in daily work |
 | **9. Speed, 1.3** | Slow, OK and fast APIs, the reason, and alerts on change | Answers "which API is slow?" at once |
 | **10. Design, 1.4** | Cards, new fonts and icons, light and dark themes | Clear and pleasant to use |
+| **11. Sharing and light mode, 1.5** | DELETE and PATCH, recordings as files, light recordings without the debugging bar | Covers real APIs, teamwork, and pages where the bar is in the way |
 
 ### Where the important code is
 
@@ -161,6 +165,8 @@ after phase 5: `git checkout phase-5`, and `git switch main` to return.
 |---|---|
 | `src/core/hook.js` | Runs in the page, marks actions in the call stack |
 | `src/core/recorder.js` | Talks to Chrome, records, mocks and sends again |
+| `src/core/light.js` | Light recordings, with `chrome.webRequest` |
+| `src/core/file.js` | Recording files: writes them, and checks every field when opening one |
 | `src/core/session.js` | Links requests to actions |
 | `src/core/flow.js` | Values passed on, waits and advice |
 | `src/core/waste.js` | Duplicates and polling |
@@ -196,7 +202,7 @@ matched by their id instead.
 
 ## 8. How it is tested
 
-- **51 unit tests** check the logic: `npm test`.
+- **57 unit tests** check the logic: `npm test`.
 - **Browser tests** start a real Chrome with the extension, click on practice pages and check what the panel shows:
   `npm run e2e`. They cover privacy too, by looking for secrets that must not appear.
 - **A speed test** records 5,000 requests and measures the panel and the page.
@@ -204,7 +210,8 @@ matched by their id instead.
 
 ### Limits to be honest about
 
-- Only GET, POST and PUT are recorded, not DELETE or PATCH.
+- HEAD and OPTIONS requests are not recorded.
+- A light recording cannot see clicks, bodies or headers, or requests to hosts you did not allow.
 - Some ways of scheduling code break the proof. Those links say "likely".
 - Recording slows the page. In the speed test, a click that sends 20 requests took roughly 50 to 100 ms longer.
 - Speed is measured in your own browser. It is not a load test.
@@ -233,8 +240,15 @@ and shows dependencies, waits and changes.
 have not found one that labels its links as proven from the call stack and also follows values between requests. (Do not
 say "first" or "only": nobody can check every extension.)
 
-**Why `chrome.debugger` and not `webRequest`?** `webRequest` gives neither response bodies nor call stacks. The price is
-the debugging bar.
+**Why `chrome.debugger` and not `webRequest`?** `webRequest` gives neither response bodies nor call stacks, and
+`devtools.network` works only while DevTools is open. The price is the debugging bar. For when that is in the way, there is a
+light recording that does use `webRequest`.
+
+**Did you use Chart.js or D3.js?** No. The charts are written by hand with Canvas, SVG and CSS. They stay quick with 5,000
+requests and all share one selection.
+
+**What if someone sends you a harmful recording file?** Nothing in it is trusted. Each field is checked and rebuilt, unknown
+ones are left out, and secrets are hidden again. It is only shown, never run.
 
 **Why wrap `addEventListener`?** It is the one place where every handler passes, whatever framework is used.
 
@@ -246,8 +260,7 @@ searches for secrets that must not appear.
 
 **Where is the data?** In IndexedDB on the user's computer, limited to 5,000 requests.
 
-**What would you do next?** Good answers: record DELETE and PATCH, support Firefox, or open recordings exported by a
-colleague.
+**What would you do next?** Good answers: support Firefox, open HAR files from other tools, or follow clicks in light recordings.
 
 **Did you use AI?** Say yes. The project was built with Claude Code, and the commits say so. Explain what you decided: the
 idea, the phases, what to accept and what to change. Then show that you understand the code, starting with section 5.
@@ -257,7 +270,7 @@ idea, the phases, what to accept and what to change. Then show that you understa
 | Word | Meaning |
 |---|---|
 | API request | A message from the page to a server, asking for data or sending some |
-| GET, POST, PUT | Read, create, and replace or update |
+| GET, POST, PUT, PATCH, DELETE | Read, create, replace, change a part, and delete |
 | Status | The result of a request: 2xx worked, 4xx the request was wrong, 5xx the server failed |
 | Endpoint | One address of an API, such as `GET /orders/:id`. `:id` stands for any id |
 | Call stack | The list of functions that led to the code running now |

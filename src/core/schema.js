@@ -18,7 +18,7 @@ function learn(t, v) {
 export const describe = (examples) => examples.reduce(learn, empty());
 
 const words = (s) => s.split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('');
-const VERB = { GET: 'Get', POST: 'Create', PUT: 'Update' };
+const VERB = { GET: 'Get', POST: 'Create', PUT: 'Update', PATCH: 'Patch', DELETE: 'Delete' };
 
 /** One entry per endpoint: a name, the path with named parameters, and what was sent and answered. */
 export function contracts(requests) {

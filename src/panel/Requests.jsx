@@ -21,7 +21,7 @@ export function Requests({ session, requests, all, filter, setFilter, groupBy, s
     <>
       <Filters filter={filter} setFilter={setFilter} shown={requests.length} all={all} groupBy={groupBy} setGroupBy={setGroupBy} />
       {!requests.length ? (all.length ? <p className="empty">No request matches these filters.</p>
-        : <p className="empty">No requests yet. Use the page, and every GET, POST and PUT appears here. If nothing comes, reload the page while recording.</p>)
+        : <p className="empty">No requests yet. Use the page, and every API request appears here. If nothing comes, reload the page while recording.</p>)
         : <Table items={items} session={session} toggle={toggle} budgets={budgets} onSelect={onSelect} selected={selected} />}
     </>
   );
@@ -86,7 +86,7 @@ function Row({ r, action, limit, onSelect, selected, index }) {
       <td className="num"><Status r={r} /></td>
       <td className={`num ${r.duration ? 'took' : ''} ${limit ? 'bad' : ''}`} style={r.duration ? { '--w': scale(r.duration) } : undefined} title={limit ? `Over your limit of ${ms(limit)}` : undefined}>{limit && '! '}<Duration r={r} /></td>
       <td title={CONFIDENCE[r.confidence].why}>
-        {action ? `${action.number ?? ''} ${actionTitle(action)}` : <span className="dim">Background</span>}
+        {action ? `${action.number ?? ''} ${actionTitle(action)}` : <span className="dim">{CONFIDENCE[r.confidence].name}</span>}
       </td>
     </tr>
   );

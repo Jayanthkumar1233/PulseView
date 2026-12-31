@@ -8,6 +8,8 @@
 @property --get { syntax: '<color>'; inherits: true; initial-value: blue; }
 @property --post { syntax: '<color>'; inherits: true; initial-value: orange; }
 @property --put { syntax: '<color>'; inherits: true; initial-value: teal; }
+@property --patch { syntax: '<color>'; inherits: true; initial-value: purple; }
+@property --delete { syntax: '<color>'; inherits: true; initial-value: brown; }
 @property --critical { syntax: '<color>'; inherits: true; initial-value: red; }
 :root {
   color-scheme: light dark;
@@ -22,6 +24,8 @@
   --get: light-dark(#257de0, #338ced);
   --post: light-dark(#f47230, #e76624);
   --put: light-dark(#00b894, #00a888);
+  --patch: light-dark(#742e7a, #8d43b1);
+  --delete: light-dark(#8a4c00, #995400);
   --added: #0aac23;
   --critical: light-dark(#dc3c3d, #eb6263);
   --critical-ink: light-dark(#b3261e, #ff8f8a);

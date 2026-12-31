@@ -43,7 +43,9 @@ PulseView shows what your web app does with its API, organised by what the user 
 - Waste found and explained: duplicates, N+1 calls and pointless polling.
 - Graphs that filter the list, a health score, and time limits per endpoint.
 - Edit and send again, mock or delay, and copy as cURL, fetch, Postman, HAR, OpenAPI or TypeScript.
-- Works in DevTools or beside the page. Records GET, POST and PUT.
+- Works in DevTools or beside the page. Records GET, POST, PUT, PATCH and DELETE.
+- Save a recording as a file, and a colleague can open it.
+- A light recording, without the debugging bar, when method, status and time are enough.
 
 Private by design: recordings stay on your computer with secrets hidden. Nothing is sent anywhere, unless you turn on
 explanations by Claude and press Send.
