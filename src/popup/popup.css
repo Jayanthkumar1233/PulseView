@@ -1,7 +1,8 @@
-body { width: 320px; }
-.popup { padding: 14px; }
-.popup h1 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; margin-bottom: 12px; }
-.popup .btn { width: 100%; margin-top: 12px; padding: 8px 11px; text-align: center; }
+body { width: 320px; background: var(--canvas); }
+.popup { padding: 16px; }
+.popup h1 { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 640; letter-spacing: -.02em; margin-bottom: 12px; }
+.popup .btn { width: 100%; margin-top: 12px; padding: 9px 11px; text-align: center; }
 .popup .hint { margin-top: 12px; color: var(--ink-2); }
 .popup kbd { font: 12px var(--mono); color: var(--ink); }
 .popup .pitch { margin: -4px 0 12px; color: var(--ink-2); }
+.popup .tabcard { border: 1px solid var(--grid); border-radius: 12px; background: var(--surface); box-shadow: var(--lift); }

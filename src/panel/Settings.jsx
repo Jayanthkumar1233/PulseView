@@ -38,8 +38,8 @@ function Saving({ settings, save }) {
 export function Settings({ settings, save, onClose }) {
   return (
     <main id="settings">
-      <button className="btn" onClick={onClose}>Back</button>
-      <h1>Settings</h1>
+      <div className="title"><button className="btn" onClick={onClose}>Back</button><h1>Settings</h1></div>
+      <section>
       <h2>Privacy</h2>
       <p className="promise">Recordings stay on this computer. PulseView sends nothing anywhere, unless you turn on explanations by Claude below and press Send. Passwords and tokens are hidden before anything is stored.</p>
       <Saving settings={settings} save={save} />
@@ -52,18 +52,25 @@ export function Settings({ settings, save, onClose }) {
       <Words id="sites" title="Sites never to record" value={settings.blockedSites} placeholder="bank.example, mail.example" onSave={(blockedSites) => save({ blockedSites })}
         hint="Includes their subdomains." />
       <p className="dim">Privacy changes apply to requests made from now on. Use Clear to remove what is already recorded.</p>
+      </section>
+      <section>
       <h2>Recording</h2>
       <Check title="Follow the tab I am on" checked={settings.follow} onChange={(follow) => save({ follow })}
         hint="In the side panel, recording moves along when you change tabs. Off means it stays pinned to one tab. Sites you excluded are skipped." />
+      </section>
+      <section>
       <h2>Explanations by Claude</h2>
       <Check title="Offer to ask Claude why a request failed" checked={settings.ai} onChange={(ai) => { save({ ai }); if (!ai) keepKey(''); }}
         hint="This sends data off this computer, to Anthropic. It is off by default. When on, a failed request gets a button that shows the exact masked text first and sends it only when you press Send. It needs your own Anthropic API key, and Anthropic keeps the data for up to 30 days." />
+      </section>
+      <section>
       <h2>Appearance</h2>
-      <div className="setting" role="radiogroup" aria-label="Theme">
+      <div className="themes" role="radiogroup" aria-label="Theme">
         {[['auto', 'Same as the system'], ['light', 'Light'], ['dark', 'Dark']].map(([id, name]) => (
-          <label className="check" key={id}><input type="radio" name="theme" checked={settings.theme === id} onChange={() => save({ theme: id })} />{name}</label>
+          <label key={id}><input type="radio" name="theme" checked={settings.theme === id} onChange={() => save({ theme: id })} />{name}</label>
         ))}
       </div>
+      </section>
     </main>
   );
 }

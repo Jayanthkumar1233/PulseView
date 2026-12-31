@@ -1,6 +1,6 @@
 {
   "name": "pulseview",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,8 @@
     "demo": "node demo/server.js"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^6.0.2",
+    "@fontsource-variable/geist-mono": "^6.0.2",
     "@vitejs/plugin-react": "^6.4.0",
     "puppeteer-core": "^26.3.0",
     "vite": "^8.4.6"

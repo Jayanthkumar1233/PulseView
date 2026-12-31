@@ -54,7 +54,7 @@ try {
   assert.match(seen, /GET \/api\/items\/:id was called 6 times, once per item .*N\+1/);
   assert.match(seen, /GET \/api\/notifications is polled about every \d+ ms, and the answer never changed .*Ask less often/);
   assert.match(seen, /Session health, out of 100/);
-  const score = Number(await text('#health .score > b'));
+  const score = Number(await text('#health .ring b'));
   assert.ok(score < 100 && score >= 80, `${score}`);
   if (shots) await panel.screenshot({ path: `${shots}/p8-dashboard.png` });
 

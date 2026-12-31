@@ -67,7 +67,7 @@ try {
   assert.deepEqual(Object.keys(stored).sort(), ['blockedSites', 'bodies', 'hiddenFields', 'personal'], 'only settings are in extension storage');
 
   await settings(); await wait(150); await check('Light'); await wait(150);
-  assert.equal(await panel.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 255, 255)');
+  assert.equal(await panel.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(237, 240, 244)');
   assert.deepEqual(errors, []);
   console.log('privacy passed');
 } finally { await browser.close(); server.close(); }

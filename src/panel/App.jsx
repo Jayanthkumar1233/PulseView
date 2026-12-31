@@ -133,7 +133,7 @@ function Notice({ rec, tab, moving, onSwitch }) {
     text = 'Actions are matched by timing only until the page reloads.';
     action = <button className="btn" onClick={() => recorder.reload()}>Reload page</button>;
   }
-  return <div id="notice" role="status">{text && <><span>{text}</span>{action}</>}</div>;
+  return <div id="notice" className={!message && kind === 'sample' ? 'plain' : ''} role="status">{text && <><span>{text}</span>{action}</>}</div>;
 }
 
 function Vitals({ t, steps }) {
@@ -232,8 +232,10 @@ function Recording({ ref, rec, view, setView, settings, save, pageTitle, hidden 
   return (
     <div id="work" hidden={hidden} className={drawer ? 'withdrawer' : ''}>
       <div id="overview">
-        <Vitals t={totals(requests)} steps={steps} />
-        <PulseChart requests={filtered} steps={steps} running={!!recorder} onPick={pick} />
+        <div id="vitalcard">
+          <Vitals t={totals(requests)} steps={steps} />
+          <PulseChart requests={filtered} steps={steps} running={!!recorder} onPick={pick} />
+        </div>
         {latest && (
           <section id="latest">
             <h2>Latest action</h2>
@@ -244,15 +246,15 @@ function Recording({ ref, rec, view, setView, settings, save, pageTitle, hidden 
       </div>
       <div id="main">
         <nav id="tabs" role="tablist">
-          {TABS.map(([id, name]) => <button key={id} role="tab" aria-selected={view === id} onClick={() => show(id)}>{name}</button>)}
+          {TABS.map(([id, name]) => <button key={id} role="tab" aria-selected={view === id} onClick={() => show(id)}><Icon kind={id} />{name}</button>)}
           <span className="side">
-            <button className="clear" disabled={!session.requests.size && !session.actions.size} title="Remove this recording, also from this computer" onClick={clear}>Clear</button>
-            <label title="Images, scripts, styles and fonts"><input type="checkbox" checked={assets} onChange={(e) => setAssets(e.target.checked)} />Page assets</label>
+            <button className="clear" disabled={!session.requests.size && !session.actions.size} title="Remove this recording, also from this computer" onClick={clear}><Icon kind="trash" /><span>Clear</span></button>
+            <label title="Images, scripts, styles and fonts"><input type="checkbox" checked={assets} onChange={(e) => setAssets(e.target.checked)} /><Icon kind="assets" /><span>Page assets</span></label>
           </span>
         </nav>
         {rules.length > 0 && <p id="mocks"><span>{plural(rules.length, 'endpoint')} mocked or delayed by PulseView.</span><button className="more" onClick={() => setRules([])}>Remove</button></p>}
         <div id="columns">
-          <div id="view" role="tabpanel" ref={scroller} onScroll={onScroll}>
+          <div id="view" key={view} data-view={(detail && !drawer) || openStep ? 'detail' : view} role="tabpanel" ref={scroller} onScroll={onScroll}>
             {detail && !drawer ? detail
               : openStep ? <ActionDetail key={top.actionId} step={openStep} earlier={earlierRun(openStep, steps, last)} origin={origin} pageTitle={pageTitle} onBack={back} onSelect={onSelect} />
                 : views[view]()}

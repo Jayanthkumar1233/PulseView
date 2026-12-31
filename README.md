@@ -22,6 +22,8 @@ PulseView answers harder questions, and says how sure it is.
 
 ![APIs sorted from slow to fast, with an alert for one that got slower](docs/images/speed.png)
 
+![A failed request beside the list, in the light theme](docs/images/requests.png)
+
 ![Graphs that filter the request list](docs/images/graphs.png)
 
 To look around without a website, choose **Open a sample** on the start page.
@@ -170,6 +172,12 @@ second, or to the one whose response arrived just before. Form explanations use 
 - "Edit and send again" and "Mock or delay" work for fetch and XHR requests, while recording. A request from an iframe is sent
   again from the main page.
 - Types and OpenAPI documents are drafts: they only know the traffic that was seen.
+
+## Look
+
+Three planes (canvas, card, raised) and ink carry the interface. Colour is kept for data: one per method, one per kind of
+result, always with a word beside it. Colours are set in `src/shared/base.css` for both themes. Geist and Geist Mono are
+bundled under the SIL Open Font License, so no font is loaded from the internet.
 
 ## Files
 

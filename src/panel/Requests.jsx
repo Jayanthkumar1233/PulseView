@@ -4,6 +4,7 @@ import { overBudget } from '../core/health.js';
 import { CONFIDENCE, actionTitle, ms, plural } from '../core/explain.js';
 import { METHODS, NO_FILTER, SPEEDS, STATUSES, domainOf, isFiltering } from '../core/filter.js';
 import { GROUPINGS, groupRequests } from '../core/group.js';
+import { scale } from './pulse-chart.js';
 import { Duration, Method, Status, clock } from './bits.jsx';
 
 const ROW = 30; // px, the same for every row, so the visible part can be computed
@@ -83,7 +84,7 @@ function Row({ r, action, limit, onSelect, selected, index }) {
       <td><Method method={r.method} /></td>
       <td title={`${r.url}\n${clock(r.at)}`}>{(r.mocked || r.delayed > 0 || r.replayed) && <span className="tag">{r.replayed ? 'Resent' : r.mocked ? 'Mocked' : 'Delayed'}</span>}<button>{r.endpoint.host + u.pathname + u.search}</button></td>
       <td className="num"><Status r={r} /></td>
-      <td className={`num ${limit ? 'bad' : ''}`} title={limit ? `Over your limit of ${ms(limit)}` : undefined}>{limit && '! '}<Duration r={r} /></td>
+      <td className={`num ${r.duration ? 'took' : ''} ${limit ? 'bad' : ''}`} style={r.duration ? { '--w': scale(r.duration) } : undefined} title={limit ? `Over your limit of ${ms(limit)}` : undefined}>{limit && '! '}<Duration r={r} /></td>
       <td title={CONFIDENCE[r.confidence].why}>
         {action ? `${action.number ?? ''} ${actionTitle(action)}` : <span className="dim">Background</span>}
       </td>

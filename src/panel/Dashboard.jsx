@@ -225,8 +225,8 @@ function Health({ session, requests, advice, budgets, slowMs, onFilter }) {
   const h = health({ requests, advice, drift: session.contractChanges, budgets, slowMs });
   if (!h) return null;
   return (
-    <section className="block" id="health">
-      <p className="score"><b>{h.score}</b><span><strong>{h.level}</strong><span className="dim">Session health, out of 100</span></span></p>
+    <section className={`block ${h.score >= 90 ? 'good' : h.score >= 70 ? 'fair' : 'poor'}`} id="health">
+      <p className="score"><span className="ring"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="38" /><circle className="fill" cx="42" cy="42" r="38" pathLength="100" strokeDasharray={`${h.score} 100`} /></svg><b>{h.score}</b></span><span><strong>{h.level}</strong><span className="dim">Session health, out of 100</span></span></p>
       {h.lost.length ? (
         <ul>{h.lost.map((l) => <li key={l.text}><span className="num">−{l.points}</span>{l.filter ? <button onClick={() => onFilter(l.filter)}>{l.text}</button> : <span>{l.text}</span>}</li>)}</ul>
       ) : <p className="dim">No failures, slow responses, needless requests or breaking changes.</p>}

@@ -33,9 +33,9 @@ export function Start({ tab, excluded, saving, onStart, onOpen, onSample }) {
   const ready = canInspect(tab) && !excluded;
   return (
     <main id="start">
-      <h1>One click. Every request behind it, explained.</h1>
+      <div className="lede">
+      <h1>One click.<br />Every request behind it, explained.</h1>
       <p>PulseView proves which action caused each GET, POST and PUT request, follows values from one response into the next request, and points out waits your users do not need.</p>
-      <Example />
       <TabCard tab={tab} />
       {excluded && <p className="blocked">You excluded this site in Settings, so it is not recorded.</p>}
       <div className="choices">
@@ -46,6 +46,8 @@ export function Start({ tab, excluded, saving, onStart, onOpen, onSample }) {
       <Saved onOpen={onOpen} />
       <p className="fine">Reloading lets PulseView prove which action caused a request. Without it, requests are matched by timing.</p>
       <p className="fine">Chrome shows a debugging bar while recording. {saving ? 'Recordings are saved on this computer only, the latest 5,000 requests.' : 'Saving is off, so a recording disappears when you close this panel.'} Passwords and tokens are hidden before anything is stored. You can change this in Settings.</p>
+      </div>
+      <Example />
     </main>
   );
 }

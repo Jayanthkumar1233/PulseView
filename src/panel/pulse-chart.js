@@ -89,7 +89,7 @@ export class Pulse {
     const c = canvas.getContext('2d');
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, w, h);
-    c.font = `11px ${css.fontFamily}`;
+    c.font = `500 11px ${css.fontFamily}`;
     const base = h - PAD.bottom, height = base - PAD.top;
     const x = (t) => w - PAD.right - ((this.end - t) / WINDOW) * (w - PAD.left - PAD.right);
     const y = (d) => base - scale(d) * height;
@@ -127,9 +127,15 @@ export class Pulse {
       const py = y(r.duration ?? (r.state === 'pending' ? this.end - r.at : MIN));
       spots.set(`${Math.floor(r.at / spot)} ${Math.round(py / 3)} ${r.method}${r.state}${r.confidence === 'background'}`, { r, px, py });
     }
+    // Stems fade towards the base, so the eye lands on the dots.
+    const inks = Object.fromEntries(['get', 'post', 'put'].map((m) => {
+      const g = c.createLinearGradient(0, base, 0, PAD.top);
+      g.addColorStop(0, `color-mix(in srgb, ${color(`--${m}`)} 28%, transparent)`); g.addColorStop(0.45, color(`--${m}`));
+      return [m, g];
+    }));
     const tops = [...spots.values()]; // stems first, so no dot's halo cuts a neighbour's stem
     for (const { r, px, py } of tops) {
-      c.strokeStyle = color(`--${r.method.toLowerCase()}`);
+      c.strokeStyle = inks[r.method.toLowerCase()];
       c.globalAlpha = r.confidence === 'background' ? 0.45 : 1;
       c.lineWidth = 2;
       c.beginPath(); c.moveTo(px, base); c.lineTo(px, py); c.stroke();
