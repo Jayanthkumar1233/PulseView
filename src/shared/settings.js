@@ -10,6 +10,8 @@ export const DEFAULTS = {
   save: true, // keep recordings on this computer after the panel closes
   follow: false, // move the recording along when the user changes tabs
   ai: false, // offer to send a masked failure to Claude for an explanation
+  fastMs: 200, // responses under this are fast
+  slowMs: 1000, // responses from this on are slow
   budgets: {}, // endpoint -> longest time it may take, in ms
 };
 

@@ -156,6 +156,21 @@ gql.onclick = () => send('POST', '/graphql', { query: 'query Cart { cart { total
 gqlbad.onclick = () => send('POST', '/graphql', { operationName: 'Pay', query: 'mutation Pay { pay }' });
 chat.onclick = () => { const s = new WebSocket('ws://' + location.host + '/chat'); s.onopen = () => s.send(JSON.stringify({ say: 'hello', token: 'socket-secret' })); s.onmessage = () => setTimeout(() => s.close(), 100); };
 </script>`;
+
+// APIs of known speed. "New release" makes one of them slower, as a careless change would.
+const SPEED = `<!doctype html><meta charset="utf-8"><title>Speed lab</title><h1>Speed lab</h1>
+<button id="visit">Use the shop</button><button id="release">New release: slower orders</button><p id="out"></p>
+<script>
+const get = (p) => fetch('/api/speed/' + p).then((r) => r.text());
+let slow = false;
+release.onclick = () => { slow = !slow; release.textContent = slow ? 'Undo the release' : 'New release: slower orders'; };
+visit.onclick = async () => {
+  out.textContent = 'Loading';
+  await Promise.all([get('status'), get('search'), get('report'), get('export')]);
+  for (let i = 0; i < 4; i++) await get('orders' + (slow ? '?release=2' : ''));
+  out.textContent = 'Done';
+};
+</script>`;
 const ACCOUNTS = { 1: { id: 7, name: 'Ada', plan: 'free' }, 2: { id: '7', name: 'Ada', role: 'admin' } };
 
 /** Just enough of a WebSocket to answer short text messages with the same text. */
@@ -202,7 +217,7 @@ export function createDemo() {
   const server = http.createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     if (path === '/') { res.setHeader('content-type', 'text/html'); res.end(PAGE); return; }
-    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS, '/load': LOAD, '/shop': SHOP, '/waste': WASTE };
+    const pages = { '/lab': LAB, '/frame': FRAME, '/data': DATA, '/traffic': TRAFFIC, '/actions': ACTIONS, '/thanks': THANKS, '/load': LOAD, '/shop': SHOP, '/waste': WASTE, '/speed': SPEED };
     if (path.startsWith('/api/tick/')) { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ at: req.url, rows: ROWS })); return; }
     if (path === '/api/dropped') { req.socket.destroy(); return; }
     if (pages[path]) { res.setHeader('content-type', 'text/html'); res.end(pages[path]); return; }
@@ -224,6 +239,16 @@ export function createDemo() {
         stock: req.url.includes('v=2') ? [40, { left: '12' }] : [40, { left: 12 }],
       }[what];
       setTimeout(() => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer[1])), answer[0]);
+      return;
+    }
+    if (path === '/api/speed/export') { // answers at once, but takes long to download
+      res.writeHead(200, { 'content-type': 'text/csv' });
+      for (let i = 0; i < 6; i++) { res.write('row,value\n'.repeat(5000)); await new Promise((r) => setTimeout(r, 100)); }
+      res.end(); return;
+    }
+    if (path.startsWith('/api/speed/')) {
+      const delay = { status: 15, search: 400, report: 1300, orders: req.url.includes('release=2') ? 450 : 60 }[path.split('/')[3]];
+      setTimeout(() => res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'), delay ?? 0);
       return;
     }
     let body = '';

@@ -364,3 +364,30 @@ p.finding:hover { text-decoration: none; }
 #palette ul { max-height: 340px; overflow: auto; padding: 6px; }
 #palette li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 9px; border-radius: 6px; cursor: pointer; } #palette li[aria-selected=true] { background: var(--raised); }
 kbd { padding: 0 6px; border: 1px solid var(--axis); border-radius: 4px; font: 11px/17px var(--mono); }
+
+/* Speed: grades (how fast) and parts (where the time went) */
+.g-fast, .col i.g-fast { background: var(--r2); } .g-ok, .col i.g-ok { background: var(--r4); } .g-slow, .col i.g-slow { background: var(--r5); }
+.p-before { background: var(--r2); } .p-server { background: var(--part-server); } .p-download { background: var(--part-download); } .p-unknown { background: var(--ink-2); }
+.limits { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 10px 0 4px; }
+.grade { white-space: nowrap; color: var(--ink); }
+.good { color: var(--good-ink); }
+.api { display: grid; grid-template-columns: minmax(110px, 5fr) minmax(80px, 6fr) 54px 54px; gap: 10px; align-items: center; width: 100%; padding: 5px 0; border-bottom: 1px solid var(--grid); }
+.api.axis { padding: 4px 0 3px; color: var(--ink-2); font-size: 11px; }
+.api .num { text-align: right; } .api .under { display: block; }
+.api .path { white-space: normal; overflow-wrap: anywhere; }
+button.api:hover { background: var(--raised); }
+.api[aria-pressed=true] { background: var(--raised); box-shadow: -8px 0 var(--raised), -11px 0 var(--ink); }
+.lane { position: relative; height: 14px; }
+.lane .reach { position: absolute; left: 0; top: 6px; height: 2px; background: var(--axis); }
+.split { display: flex; gap: 1px; min-width: 3px; min-height: 2px; overflow: hidden; }
+.split i { flex-basis: 0; min-width: 0; min-height: 0; }
+.lane .split { position: absolute; left: 0; top: 0; height: 14px; border-radius: 0 4px 4px 0; }
+.calls { position: relative; padding-left: 48px; margin-top: 10px; }
+.calls .top { position: absolute; left: 0; width: 42px; top: 0; text-align: right; font-size: 11px; }
+.shafts { position: relative; display: flex; align-items: stretch; gap: 2px; height: 130px; border-bottom: 1px solid var(--axis); }
+.shafts button { flex: 1; max-width: 26px; display: flex; flex-direction: column; justify-content: flex-end; }
+.shafts button:hover { background: var(--raised); }
+.shafts button b { color: var(--critical-ink); text-align: center; line-height: 12px; }
+.shafts .split { flex: none; flex-direction: column-reverse; border-radius: 4px 4px 0 0; }
+.shafts .line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--ink-2); pointer-events: none; }
+.shafts .line span { position: absolute; right: 0; bottom: 1px; padding: 0 3px; font-size: 11px; color: var(--ink-2); background: var(--surface); }

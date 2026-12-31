@@ -137,7 +137,7 @@ try {
   assert.equal(await panel.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), tabId), '1');
 
   // --- Commands ---
-  await panel.keyboard.press('3'); await wait(200);
+  await panel.keyboard.press('4'); await wait(200);
   assert.equal(await panel.$eval('#tabs [aria-selected=true]', (t) => t.textContent), 'Graphs');
   await panel.keyboard.down('Control'); await panel.keyboard.press('k'); await panel.keyboard.up('Control'); await wait(150);
   await panel.keyboard.type('go to api'); await panel.keyboard.press('Enter'); await wait(200);

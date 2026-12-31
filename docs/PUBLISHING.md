@@ -38,6 +38,7 @@ PulseView shows what your web app does with its API, organised by what the user 
 - Copy a recording as a Playwright test, or an action as a bug report.
 - What changed: fields added, deleted or modified since the last response.
 - Failures in plain words, with the server's own message and where to look.
+- API speed: which APIs are fast or slow, why, and an alert when one gets slower.
 - Contract drift alerts: fields that vanished or changed type, also since an earlier recording.
 - Waste found and explained: duplicates, N+1 calls and pointless polling.
 - Graphs that filter the list, a health score, and time limits per endpoint.

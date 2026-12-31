@@ -10,6 +10,7 @@ import { compareEndpoints } from '../src/core/repeat.js';
 import { openApi, typescript } from '../src/core/schema.js';
 import { Session, readStack } from '../src/core/session.js';
 import { curl, fetchCode, har, htmlReport, postman } from '../src/core/share.js';
+import { partsOf, speedChanges, speedReport, speeds, trendOf, verdict } from '../src/core/speed.js';
 import { mostParallel, treemap, withoutIdle } from '../src/core/stats.js';
 import { duplicates, unchanged } from '../src/core/waste.js';
 
@@ -163,4 +164,37 @@ test('an action with thousands of requests is analysed quickly', () => {
   const start = performance.now(), list = improvements(s.story().steps, s.list());
   assert.ok(performance.now() - start < 1500, 'no work that grows with the square of the requests');
   assert.ok(list.some((i) => i.kind === 'many'));
+});
+
+test('speed: grades by the typical response, and leaves out answers that are not the API', () => {
+  const s = session();
+  for (const d of [90, 100, 1500]) call(s, 0, 'GET', '/quick', { duration: d });
+  call(s, 0, 'GET', '/quick', { duration: 1, cached: true }); call(s, 0, 'GET', '/quick', { duration: 9000, mocked: true });
+  call(s, 0, 'GET', '/mid', { duration: 200 }); call(s, 0, 'GET', '/late', { duration: 1000 });
+  const rows = speeds(s.list());
+  assert.deepEqual(rows.map((r) => [r.endpoint.path, r.grade, r.p50, r.calls.length]), [['/late', 'slow', 1000, 1], ['/mid', 'ok', 200, 1], ['/quick', 'fast', 100, 3]]);
+  assert.equal(rows[2].uneven, '1 of 3 took 1.00 s or more');
+  assert.equal(speeds(s.list(), { budgets: { [rows[1].key]: 150 } })[1].grade, 'slow', 'the limit of one endpoint counts more');
+  assert.match(verdict(rows), /^3 APIs: 1 slow, 1 OK, 1 fast\. The slowest is GET \/late at 1\.00 s, the fastest is GET \/quick at 100 ms\.$/);
+  assert.match(speedReport(rows), /\| GET \/late \| Slow \| 1\.00 s \| 1\.00 s \| 1 \|/);
+});
+
+test('speed: names the part that takes the time, and the parts add up', () => {
+  const s = session();
+  const r = call(s, 0, 'GET', '/big', { duration: 1200, timing: { before: 10, waiting: 100, download: 1090 } });
+  assert.match(speeds([r])[0].reason, /^Mostly download \(1\.09 s of 1\.20 s\)/);
+  const p = partsOf(call(s, 0, 'GET', '/odd', { duration: 100, timing: { before: 0, waiting: 400, download: 9 } }));
+  assert.deepEqual(p, { before: 0, server: 100, download: 0 });
+  assert.equal(partsOf(call(s, 0, 'GET', '/none')), null);
+});
+
+test('speed: a change must be clear, not noise', () => {
+  const s = session();
+  const trend = (...times) => trendOf(times.map((duration) => call(s, 0, 'GET', '/t', { duration })));
+  assert.deepEqual(trend(100, 110, 100, 400, 420, 410), { slower: true, now: 410, before: 100, recent: 3 });
+  assert.equal(trend(400, 420, 410, 100, 110, 100).slower, false);
+  assert.equal(trend(100, 400, 410), null, 'too few'); assert.equal(trend(10, 10, 10, 40, 40, 40), null, 'too small');
+  assert.equal(trend(100, 500, 100, 500, 100, 100, 500, 500, 100), null, 'always unsteady');
+  const old = session(); call(old, 0, 'GET', '/a', { duration: 100 }); const now = session(); call(now, 0, 'GET', '/a', { duration: 300 });
+  assert.match(speedChanges(speeds(now.list(), { before: old.list() }))[0].text, /typically 300 ms, in the other recording 100 ms/);
 });

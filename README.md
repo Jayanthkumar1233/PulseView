@@ -15,9 +15,12 @@ PulseView answers harder questions, and says how sure it is.
 | Why was this request sent only now? | It finds values of earlier responses in later requests: `GET /orders/8123` uses `id` from `POST /orders`. |
 | Did the user have to wait that long? | It marks the chain that decided the wait, and points out requests that waited for an answer they did not use, with the time that could be saved. |
 | Did my change break something? | Record again, repeat the clicks, and see requests that are new, gone, failing, slower or answering in another shape. |
+| Which APIs are fast, which are slow, and why? | It sorts them by their typical response, splits each into queue, server and download time, and says when one got slower while you work. |
 | Did the API change under me? | It remembers the fields of every response per method, route and status, and alerts when one is **gone or changed type**, also since an earlier recording. |
 | Which requests are waste? | It finds duplicates, N+1 calls and polling whose answer never changes, and says what to do instead. |
 | Can I keep this as a test? | It writes a Playwright test that repeats the clicks and expects the requests they were proven to cause. |
+
+![APIs sorted from slow to fast, with an alert for one that got slower](docs/images/speed.png)
 
 ![Graphs that filter the request list](docs/images/graphs.png)
 
@@ -69,7 +72,8 @@ Run `npm run demo` and open http://localhost:4173 for a page to try it on. http:
 a slow request, a server error, a redirect, a large upload, a worker and a cross-origin iframe. http://localhost:4173/data
 has JSON that changes between calls, http://localhost:4173/traffic makes a mix of fast, slow and failing requests, and
 http://localhost:4173/actions has forms, crashes and chained requests. Start with http://localhost:4173/shop: it has a needless
-wait, and a "new version" switch for comparing two recordings. Then try http://localhost:4173/waste: every kind of waste, an API
+wait, and a "new version" switch for comparing two recordings. http://localhost:4173/speed has APIs of known speed, and a
+button that makes one slower. Then try http://localhost:4173/waste: every kind of waste, an API
 that changes at the press of a button, GraphQL and a WebSocket.
 
 ## What it shows
@@ -85,6 +89,8 @@ that changes at the press of a button, GraphQL and a WebSocket.
 - **Take it with you:** a Playwright test, or one action as Markdown, a web page or a HAR file. Hidden values stay hidden.
 - **Requests:** URL, method, status, duration and cause, filtered by text, method, status, speed or domain. In a wide window a
   request opens beside the list. Copy it as cURL, fetch or Postman, **edit and send it again**, or **mock or delay** its endpoint.
+- **Speed:** every API as slow, OK or fast, with limits you choose. The bar shows where the time went, **What changed** lists APIs
+  that got slower or faster, and one API can be followed call by call. Copy the result as Markdown.
 - **Graphs:** requests and results over time, a waterfall, p50 and p95 per endpoint, and where the traffic goes. Click or drag
   to select: the list and all graphs always show the same selection.
 - **API:** contract drift, every endpoint with a time limit you can set, WebSocket messages, and drafts of TypeScript types,
@@ -94,7 +100,7 @@ that changes at the press of a button, GraphQL and a WebSocket.
 - **Dashboard:** a health score with the reason for every lost point, comparison with any saved recording, a summary in words, average response time, requests over time, response times, results, failed requests,
   slow APIs, the longest waits per user action, and response fields that appeared, vanished or changed type.
 
-Press **Ctrl+K** for all commands. Single keys: **1** to **5** for the tabs, **/** to filter, **P** to pause, **Esc** to go back.
+Press **Ctrl+K** for all commands. Single keys: **1** to **6** for the tabs, **/** to filter, **P** to pause, **Esc** to go back.
 The toolbar button shows how many requests failed. The pin in the header chooses between staying on one tab and following you.
 
 ## How a request is linked to an action
@@ -138,6 +144,15 @@ second, or to the one whose response arrived just before. Form explanations use 
 - "Longest waits" runs from the action until its requests are done, and stops at the first pause of over 3 s.
 - It covers what the panel holds: the latest 5,000 requests since recording started or was cleared.
 
+## How speed is judged
+
+- By the median response, so one slow call does not decide it. Slow calls of a fast API are mentioned separately.
+- A limit set for an endpoint in the API tab counts instead of "Slow from".
+- "Slower" compares the latest third of the calls (3 to 10) with the earlier ones. It needs 6 calls, half as much time again,
+  at least 50 ms, and more than the API's usual ups and downs.
+- Page loads, cached answers, and answers mocked or delayed by PulseView do not count.
+- Times are measured in your browser, for your use. They include the network, and are no load test.
+
 ## Limits
 
 - Only GET, POST and PUT are recorded. Change `METHODS` in `src/core/recorder.js` to add more.
@@ -175,6 +190,6 @@ Keep `minify: false` in `vite.config.js`: tracing depends on function names.
 | Command | Checks |
 |---|---|
 | `npm test` | The logic |
-| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, flow, saving and API features, privacy, speed, popup and DevTools. Opens a window for a few seconds |
+| `npm run e2e` | The built extension in your Chrome: capture, data, dashboard, actions, flow, saving and API features, speed of APIs, privacy, speed, popup and DevTools. Opens a window for a few seconds |
 | `npm run test:fullstack` | A real React app with a real Spring Boot server. Needs Java 21, Maven, and ports 5173 and 8080 free |
 | `npm run package` | Builds and checks `release/pulseview-<version>.zip` |

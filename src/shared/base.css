@@ -25,6 +25,7 @@
   --good-ink: light-dark(#006c10, #53c556);
   --warning: #fbb315;
   --r2: light-dark(#a3acb8, #66717f); --r3: light-dark(#6a4ce2, #8f78ee); --r4: light-dark(#e08600, #d98a1c); --r5: light-dark(#c42b2c, #e5484d); --r0: var(--ink);
+  --part-server: light-dark(#c23f86, #d9559c); --part-download: light-dark(#7a8b00, #8a9c1a);
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 * { box-sizing: border-box; }

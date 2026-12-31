@@ -18,6 +18,7 @@
 | Double-click a save button | Dashboard: "was sent 2 times within a second" |
 | Close the panel and open it again | The recording under **Saved recordings** |
 | Open a request, choose **Mock or delay**, status 500, and use the page | How your page handles the failure |
+| Use the page for a minute and open **Speed** | Your APIs from slow to fast, and where the time goes |
 | Leave the page idle for a minute | Polling under Background, not under your last click |
 
 If a link says "likely, by timing" after a reload, note the button and the library that sends the request.

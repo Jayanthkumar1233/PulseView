@@ -42,7 +42,7 @@ export function Graphs({ requests, wider, total, filter, setFilter, onSelect, on
 }
 
 /** Stacked columns over time. Drag across them, or press Enter on one, to select that span. */
-function Columns({ requests, title, keys, keyOf, nameOf = (k) => k, classOf, legend, from, to, onRange }) {
+export function Columns({ requests, title, keys, keyOf, nameOf = (k) => k, classOf, legend, from, to, onRange }) {
   const [hover, setHover] = useState(null);
   const [drag, setDrag] = useState(null); // [first, last] slot while dragging
   const box = useRef(null);

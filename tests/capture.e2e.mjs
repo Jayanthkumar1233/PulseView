@@ -31,6 +31,7 @@ try {
   const view = () => panel.$eval('#view', (v) => v.innerText);
   const onPage = async (id, pause = 500) => { await page.bringToFront(); await page.click(id); await wait(pause); await panel.bringToFront(); await wait(150); };
 
+  await page.reload(); // the first load after Chrome starts can be slower than anything measured here
   await press('Reload page and record'); await wait(1500);
   await press('Requests');
 
@@ -65,7 +66,7 @@ try {
   if (shots) await panel.screenshot({ path: `${shots}/p2-filtered.png` });
   await press('Reset filters');
   await panel.select('[aria-label=Duration]', '1000'); await wait(150);
-  assert.ok((await rows()).every((r) => /\/api\/slow/.test(r)));
+  assert.deepEqual((await rows()).filter((r) => !r.includes('/api/slow')), []);
   await press('Reset filters');
   await panel.type('#filters input', 'iframe post'); await wait(150);
   assert.equal((await rows()).length, 1);

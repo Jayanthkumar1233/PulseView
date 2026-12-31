@@ -18,6 +18,8 @@ export function sampleSession(now = Date.now()) {
       reqHeaders: { Accept: 'application/json', Authorization: '[hidden]', ...headers }, reqBody: body ? { json: body } : null, reqBodyNote: null,
     });
     if (status) Object.assign(r, { status, mime: 'application/json', resHeaders: { 'content-type': 'application/json' } });
+    const before = Math.min(6, duration / 10), download = duration / 20;
+    r.timing = { before, waiting: duration - before - download, download };
     s.finish(r, { duration, error });
     r.size = json ? JSON.stringify(json).length + 180 : 0;
     if (json) s.setResponse(r, { json });
@@ -43,6 +45,6 @@ export function sampleSession(now = Date.now()) {
   t += 5000; a = act('click', 'Refresh stock', 'button#stock');
   call(a, 'GET', '/api/products?page=1', 4, 130, 200, { items: [{ id: 41, name: 'Coffee', price: '12.00', stock: 8 }, { id: 42, name: 'Filter papers', price: '4.00', stock: 30 }], total: 2 });
   t = now - 40000;
-  for (let i = 0; i < 6; i++, t += 6000) call(null, 'GET', '/api/notifications', 0, 35 + i, 200, { unread: 0 });
+  for (let i = 0; i < 6; i++, t += 6000) call(null, 'GET', '/api/notifications', 0, i < 3 ? 35 + i : 150 + i * 20, 200, { unread: 0 });
   return { session: s, origin };
 }

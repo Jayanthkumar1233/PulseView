@@ -46,7 +46,7 @@ try {
   const recorded = await run('while recording');
   await panel.bringToFront(); await wait(1000);
   const views = {};
-  for (const tab of ['Timeline', 'Requests', 'Graphs', 'API', 'Dashboard']) {
+  for (const tab of ['Timeline', 'Requests', 'Speed', 'Graphs', 'API', 'Dashboard']) {
     views[tab] = await panel.evaluate(async (t) => {
       const start = performance.now();
       [...document.querySelectorAll('#tabs button')].find((b) => b.textContent === t).click();

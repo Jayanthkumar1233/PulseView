@@ -19,13 +19,14 @@ import { Timeline } from './Timeline.jsx';
 import { ActionDetail } from './ActionDetail.jsx';
 import { Requests } from './Requests.jsx';
 import { Graphs } from './Graphs.jsx';
+import { Speed } from './Speed.jsx';
 import { Api } from './Api.jsx';
 import { Dashboard } from './Dashboard.jsx';
 import { Detail } from './Detail.jsx';
 import { Palette, useShortcuts } from './Palette.jsx';
 import { download } from './download.js';
 
-const TABS = [['timeline', 'Timeline'], ['requests', 'Requests'], ['graphs', 'Graphs'], ['api', 'API'], ['dashboard', 'Dashboard']];
+const TABS = [['timeline', 'Timeline'], ['requests', 'Requests'], ['speed', 'Speed'], ['graphs', 'Graphs'], ['api', 'API'], ['dashboard', 'Dashboard']];
 const KIND = { live: 'Stopped', saved: 'Saved', sample: 'Sample' };
 
 export function App() {
@@ -159,7 +160,7 @@ function Recording({ ref, rec, view, setView, settings, save, pageTitle, hidden 
   const [options, setOptions] = useState({ kind: '', newestFirst: true });
   const [assets, setAssets] = useState(false);
   const [filter, setFilter] = useState(NO_FILTER); // one selection for the list and the graphs
-  const [slowMs, setSlowMs] = useState(1000);
+  const { fastMs, slowMs } = settings;
   const [groupBy, setGroupBy] = useState('');
   const [, redraw] = useReducer((n) => n + 1, 0);
   const wide = useWide();
@@ -221,9 +222,11 @@ function Recording({ ref, rec, view, setView, settings, save, pageTitle, hidden 
       budgets={settings.budgets} onSelect={onSelect} selected={top?.request} />,
     graphs: () => <Graphs requests={filtered} wider={filter.from === null ? filtered : filterRequests(requests, { ...filter, from: null, to: null }, session.actions)} total={requests.length}
       filter={filter} setFilter={setFilter} onSelect={onSelect} onList={() => show('requests')} />,
+    speed: () => <Speed requests={requests} last={last} limits={{ fast: fastMs, slow: slowMs }} setLimits={save} budgets={settings.budgets} title={pageTitle}
+      onSelect={onSelect} onRoute={(route) => toFiltered({ route })} />,
     api: () => <Api session={session} requests={requests} budgets={settings.budgets} saveBudgets={(budgets) => save({ budgets })} rules={rules} setRules={setRules} title={pageTitle}
       onSelect={onSelect} onRoute={(route) => toFiltered({ route })} />,
-    dashboard: () => <Dashboard session={session} last={last} requests={requests} steps={steps} slowMs={slowMs} setSlowMs={setSlowMs} budgets={settings.budgets}
+    dashboard: () => <Dashboard session={session} last={last} requests={requests} steps={steps} slowMs={slowMs} setSlowMs={(ms) => save({ slowMs: ms })} budgets={settings.budgets}
       origin={origin} onCompare={rec.compareWith} onSelect={onSelect} onFilter={toFiltered} onAction={toAction} />,
   };
   return (
