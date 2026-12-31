@@ -53,9 +53,17 @@ flowchart LR
 - **Private by design.** Recordings stay on your computer, and secrets are hidden before they are saved.
 - **Tested in a real Chrome**, against its own labs and a React + Spring Boot app, with 5,000 requests for speed.
 
+- [The complete guide](docs/PROJECT-GUIDE.md): how it works and how it was built, step by step
 - [Test it with your own app](docs/TEST-YOUR-APP.md), including Spring Boot
 - [Install and publish](docs/PUBLISHING.md)
 - [Privacy policy](PRIVACY.md)
+
+## See it in two minutes
+
+1. Get the extension folder: extract `pulseview-<version>.zip` from a release, or build it as described under Set up.
+2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and select the folder.
+3. Click the PulseView icon, **Open beside the page**, then **Open a sample**. Every screen is filled with example data, and
+   nothing is recorded. To record for real, open any website and choose **Reload page and record**.
 
 ## Set up
 
